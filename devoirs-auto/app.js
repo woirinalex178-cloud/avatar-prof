@@ -272,21 +272,58 @@ function dire(txt) {
 }
 
 // Tire des questions variées : d'abord les moins vues, ordre progressif, propositions mélangées.
+// Rend chaque question jouable (l'IA oublie parfois un champ) ; null si elle ne peut pas l'être.
+const txt = x => typeof x === 'string' || typeof x === 'number' ? String(x) : x?.texte || x?.nom || x?.label || x?.text || '';
+function jouable(q0) {
+  if (!q0 || !q0.enonce || fuite(q0)) return null;
+  const q = { ...q0, choix: (q0.choix || []).map(txt).filter(Boolean) };
+  q.reponse = Array.isArray(q.reponse) ? q.reponse.map(txt).join(', ') : txt(q.reponse);
+  const ok = l => Array.isArray(l) && l.length;
+  const trousDe = l => { const t = (q.trous || []).map(Number).filter(i => i >= 0 && i < l.length); return t.length ? t : [Math.floor(l.length / 2)]; };
+  switch (q.type) {
+    case 'carte': return carteItems(carteOf(q)).length ? q : null;
+    case 'frise': q.items = (q.items || []).filter(it => it?.texte); if (q.items.length < 2) return null; q.trous = trousDe(q.items); return q;
+    case 'schema': q.etapes = (q.etapes || []).filter(e => e?.nom); if (q.etapes.length < 2) return null; q.trous = trousDe(q.etapes); return q;
+    case 'ordre': q.etapes = (q.etapes || []).filter(e => e?.nom); return q.etapes.length > 1 ? q : null;
+    case 'associer': q.paires = (q.paires || []).filter(x => x?.a && x?.b); return q.paires.length > 1 ? q : null;
+    case 'classer': q.elements = (q.elements || []).filter(e => e?.nom && e?.cat);
+      if (!ok(q.categories)) q.categories = [...new Set(q.elements.map(e => e.cat))];
+      return q.categories.length > 1 && q.elements.length ? q : null;
+    case 'vraifaux': { const r = norm(q.reponse); if (/^(vrai|true|oui)/.test(r)) q.reponse = 'Vrai'; else if (/^(faux|false|non)/.test(r)) q.reponse = 'Faux'; else return null; return q; }
+    case 'dictee': return q.reponse ? q : null;
+    case 'trou':
+      if (q.texte && /_{2,}/.test(q.texte)) return q.reponse ? q : null;
+      if (q.texte && q.reponse && norm(q.texte).includes(norm(q.reponse))) {   // le mot est dans la phrase : on fait le trou
+        q.texte = q.texte.replace(new RegExp(q.reponse.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), '____'); if (/_{2,}/.test(q.texte)) return q;
+      }
+      q.texte = ''; q.type = q.choix.length > 1 ? 'qcm' : 'courte';   // pas de phrase à trous : on pose la question autrement
+      return q.reponse ? q : null;
+    case 'qcm': case 'intrus':
+      if (q.choix.length > 1 && q.reponse) { if (!q.choix.some(c => norm(c) === norm(q.reponse))) q.choix.push(q.reponse); return q; }
+      return q.reponse ? { ...q, type: 'courte', choix: [] } : null;
+    case 'courte': return q.reponse ? q : null;
+    default: return q.reponse ? { ...q, type: q.choix.length > 1 ? 'qcm' : 'courte' } : null;
+  }
+}
+const cleQ = q => norm(q.type + ' ' + q.enonce + ' ' + (q.reponse || txt(q.items?.[0]) || txt(q.paires?.[0]?.a) || ''));
+const vu = (p, q, i) => (p.vus || {})[cleQ(q)] || 0;
+
+// Tire des questions variées : d'abord les jamais vues (comptées par question, pas par numéro), ordre progressif, propositions mélangées.
 function draw(p, n) {
   p.vus ||= {};
-  const tri = shuffle(p.questions.map((_, i) => i)).filter(i => !fuite(p.questions[i]) && !(p.questions[i].type === 'carte' && !carteItems(carteOf(p.questions[i])).length)).sort((a, b) => (p.vus[a] || 0) - (p.vus[b] || 0));
-  const deja = new Set(), idx = [];
-  for (const i of tri) {   // pas deux fois la même question ni la même réponse dans une partie
-    const q = p.questions[i], cle = norm(q.reponse || '') || norm(q.enonce);
-    if (idx.length >= n) break;
-    if (deja.has(cle) || deja.has(norm(q.enonce))) continue;
-    deja.add(cle); deja.add(norm(q.enonce)); idx.push(i);
+  for (const k of Object.keys(p.vus)) if (/^\d+$/.test(k)) { const q = p.questions[k]; if (q) p.vus[cleQ(q)] = Math.max(p.vus[cleQ(q)] || 0, p.vus[k]); delete p.vus[k]; }   // ancien format
+  const tri = shuffle(p.questions.map((q, i) => ({ q: jouable(q), i }))).filter(x => x.q).sort((a, b) => vu(p, a.q) - vu(p, b.q));
+  const deja = new Set(), pris = [];
+  for (const x of tri) {   // pas deux fois la même question ni la même réponse dans une partie
+    if (pris.length >= n) break;
+    const cle = norm(x.q.reponse || '') || norm(x.q.enonce);
+    if (deja.has(cle) || deja.has(norm(x.q.enonce))) continue;
+    deja.add(cle); deja.add(norm(x.q.enonce)); pris.push(x);
   }
-  for (const i of tri) if (idx.length < n && !idx.includes(i)) idx.push(i);   // banque trop petite : on complète
-  idx.forEach(i => p.vus[i] = (p.vus[i] || 0) + 1);
+  for (const x of tri) if (pris.length < n && !pris.includes(x)) pris.push(x);   // banque trop petite : on complète
+  pris.forEach(x => p.vus[cleQ(x.q)] = (p.vus[cleQ(x.q)] || 0) + 1);
   p.at = Date.now();
-  return idx.map(i => ({ ...p.questions[i], choix: shuffle(p.questions[i].choix || []) }))
-    .sort((a, b) => (a.niveau || 2) - (b.niveau || 2));
+  return pris.map(x => ({ ...x.q, choix: shuffle(x.q.choix || []) })).sort((a, b) => (a.niveau || 2) - (b.niveau || 2));
 }
 
 // Ajoute de nouvelles questions à la banque (jamais les mêmes).
@@ -298,7 +335,7 @@ async function more(d, n = 12) {
   for (const q of r.questions || []) if (q.enonce && !seen.has(norm(q.enonce))) { seen.add(norm(q.enonce)); p.questions.push(q); }
   p.vus ||= {}; p.at = Date.now(); save();
 }
-const unseen = p => p.questions.filter((q, i) => !(p.vus || {})[i] && !fuite(q)).length;
+const unseen = p => p.questions.filter(q => { const j = jouable(q); return j && !vu(p, j); }).length;
 
 let partie = 0;   // n° de la partie en cours : un clic de plus ne relance pas une partie déjà commencée
 async function train(d, goal = false) {
@@ -369,10 +406,13 @@ async function train(d, goal = false) {
       indiceBox.hidden = false; indiceBox.append(el('p', null, '💡 ' + txt));
       if (aide >= 2 || (aide === 1 && !q.indice && !/retiré|rempli/.test(txt))) indiceBtn.disabled = true;
     };
-    box.append(indiceBtn, indiceBox);
+    const passer = el('button', 'btn alt sm passer', '⏭️ Passer'); passer.type = 'button';
+    passer.onclick = () => finish(false, q.reponse ? `La réponse : ${q.reponse}.` : 'Question passée.', null, true);
+    const outils = el('div', 'row outils'); outils.append(indiceBtn, passer);
+    box.append(outils, indiceBox);
 
     // good : true (juste), 'presque' (dictée avec une petite faute : pas de point, mais pas « faux »), false.
-    const finish = (good, correction, note) => {
+    const finish = (good, correction, note, passe = false) => {
       const juste = good === true;
       if (juste && q.first) score++;
       tries++; combo = juste ? combo + 1 : 0;
@@ -380,7 +420,7 @@ async function train(d, goal = false) {
       if (!juste && goal) queue.push({ ...q, first: false, choix: shuffle(q.choix || []) });
       box.querySelectorAll('button,input,select').forEach(x => x.disabled = true);
       const fb = el('div', 'fb ' + (juste ? (note ? 'mid' : 'ok') : good === 'presque' ? 'mid' : 'ko'));
-      fb.append(el('strong', null, juste ? BRAVO[tries % BRAVO.length] : good === 'presque' ? '' : `Presque ! ${correction} `));
+      fb.append(el('strong', null, juste ? BRAVO[tries % BRAVO.length] : good === 'presque' ? '' : passe ? `⏭️ Question passée. ${correction} ` : `Presque ! ${correction} `));
       if (note) fb.append(el('div', 'note', '✏️ ' + note));
       if (aide && juste) fb.append(el('div', 'small mut', '💡 Trouvé avec un indice : bien joué quand même !'));
       fb.append(document.createTextNode(q.explication || ''));
@@ -529,6 +569,10 @@ async function train(d, goal = false) {
         const b = el('button', 'choice', ch); b.onclick = () => answer(ch, b); c.append(b);
       }
       box.append(c);
+    }
+    // Filet de sécurité : toujours un moyen de répondre (sinon « Passer » reste disponible).
+    if (q.type !== 'carte' && ![...box.querySelectorAll('button,input,select')].some(x => !x.closest('.outils') && !x.disabled)) {
+      if (q.reponse) ecrire(); else passer.classList.add('pulse');
     }
   };
 

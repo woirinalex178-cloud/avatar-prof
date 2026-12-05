@@ -663,3 +663,7 @@ details>summary{cursor:pointer}
 .blogcard{display:block;overflow:hidden}
 .blogcover{display:block;width:100%;max-height:190px;object-fit:cover;object-position:center 22%;border-radius:10px;margin:-4px 0 10px;border:1px solid var(--line)}
 @media(max-width:720px){.artimg img{max-height:330px}}
+
+/* versions d'une carte : liseré pour les reverse, doré pour les 1res éditions */
+.tile[data-id$="-rev"] .cimg{box-shadow:0 0 0 2px #9fe3ff88}
+.tile[data-id$="-ed1"] .cimg{box-shadow:0 0 0 2px #e0b85caa}

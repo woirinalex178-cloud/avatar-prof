@@ -52,7 +52,9 @@ const errMsg = e => { const m = e?.message || String(e);
   return m.replace(/^.*?Interdit/, 'Interdit'); };
 const artUrl = (c, big) => c?.image_url || (c?.image ? `${c.image}/${big ? 'high' : 'low'}.webp` : null);
 const img = (c, big) => artUrl(c, big) ? `<img class="cimg" loading="lazy" src="${artUrl(c, big)}" alt="${esc(nm(c))}">` : `<div class="ph"><span>${esc(c?.name || '?')}</span></div>`;
-const nm = c => c?.name_fr || c?.name || '?';
+// une version (reverse, 1re édition) porte son étiquette dans le nom affiché
+const VLAB = { reverse: 'Reverse', ed1: '1re édition', holo: 'Holo' };
+const nm = c => (c?.name_fr || c?.name || '?') + (c?.variant ? ` · ${VLAB[c.variant] || c.variant}` : '');
 const jp = c => c?.name_fr ? `<small class="jp">${esc(c.name)}</small>` : '';
 const setName = s => s ? (s.name_fr || s.name) : '';
 const stars = p => p?.reviews_count ? `★ ${p.rating} (${p.reviews_count})` : 'nouveau';
@@ -92,7 +94,7 @@ function pickDefaultSet() { if (!S.sets.some(s => s.id === S.set && s.lang === S
 function remember(list) { for (const c of list || []) S.cards[c.id] = c; }
 async function loadSet(id) {
   if (!id || S.bySet[id]) return;
-  const { data } = await sb.from('cards').select('*').eq('set_id', id).order('num', { nullsFirst: false }).order('local_id').limit(1000);
+  const { data } = await sb.from('cards').select('*').eq('set_id', id).order('num', { nullsFirst: false }).order('local_id').order('id').limit(3000);
   S.bySet[id] = data || []; remember(data);
 }
 async function loadProgress() {
@@ -158,7 +160,7 @@ const suspBanner = () => { const w = suspended(); return w ? `<div class="banner
 function progress(setId) {
   const set = S.sets.find(s => s.id === setId), cs = S.bySet[setId] || [];
   let owned = 0, main = 0, value = 0, doubles = 0;
-  for (const c of cs) { const q = S.coll[c.id] || 0; if (q) { owned++; if (c.num && c.num <= set.total) main++; } value += q * (c.price_eur || 0); doubles += Math.max(0, q - 1); }
+  for (const c of cs) { const q = S.coll[c.id] || 0; if (q) { owned++; if (!c.variant && c.num && c.num <= set.total) main++; } value += q * (c.price_eur || 0); doubles += Math.max(0, q - 1); }
   return { set, cs, owned, main, value, doubles, pct: set?.total ? Math.min(100, Math.round(main / set.total * 100)) : 0 };
 }
 const setPct = s => s.total ? Math.min(100, Math.round((S.prog[s.id] || 0) / s.total * 100)) : 0;

@@ -274,3 +274,11 @@ Le diagnostic qui le révèle : retirer `onError: continueRegularOutput` — n8n
 `deactivateWorkflow` puis `activateWorkflow`. À refaire après chaque modification d'un workflow
 appelé par un autre.
 
+
+## 5 déc. — promos, variantes, McDonald's 2026
+- **Promos** : table `tp_groups` (groupe TCGplayer → série du catalogue, ou nouvelle série `en:tcp-*`), `promo_apply()` (relie, ajoute, cote). 20 séries créées (Prize Pack, Trick or Trade, Jumbo, Championnats…), 5 350 cartes. Promos MEP/SV/SWSH/SM/XY complétées en français depuis l'anglais (`fr_name()` traduit « Mega X ex » → « Méga-X ex »).
+- **Variantes** : `cards.variant` ('reverse' | 'ed1'), `base_id`, `tp_sub`. `variants_build()` crée les lignes (en + fr). Les cotes reverse = colonnes « -holo » de Cardmarket ou « Reverse Holofoil » de TCGplayer ; 1re édition = TCGplayer.
+- **Correction** : les colonnes « -holo » de Cardmarket sont le prix du reverse, plus celui de la carte holo (sync-cards v17 + market_apply corrigés).
+- `my_progress()` et les trophées ignorent les variantes pour le % de série.
+- McDonald's 2026 : `en:2026mcd` / `fr:2026mcd`.
+- Base : ~310 Mo / 500 Mo gratuits.

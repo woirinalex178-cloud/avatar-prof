@@ -27,11 +27,12 @@ async function rate() {
 const pos = (v: unknown) => typeof v === 'number' && v > 0 ? v : null;
 const r2 = (v: number | null) => v == null ? null : Math.round(v * 100) / 100;
 
-// Une carte qui n'existe qu'en holo est vendue au prix « holo » : c'était la cause de cotes trop basses.
+// Chez Cardmarket, les colonnes « -holo » donnent le prix de la version REVERSE : la carte elle-même
+// (holo rare comprise) se lit dans les colonnes normales. Le reverse a sa propre ligne (variant = 'reverse').
 function quote(card: any, fx: number) {
   const cm = card.pricing?.cardmarket ?? {}, tp = card.pricing?.tcgplayer ?? {}, v = card.variants ?? {};
-  const holoOnly = v.normal === false && (v.holo || v.reverse);
-  const pick = (k: string) => holoOnly ? (pos(cm[`${k}-holo`]) ?? pos(cm[k])) : (pos(cm[k]) ?? pos(cm[`${k}-holo`]));
+  const holoOnly = v.normal === false && v.reverse === false && !!v.holo;
+  const pick = (k: string) => pos(cm[k]) ?? pos(cm[`${k}-holo`]);
   const trend = pick('trend'), avg30 = pick('avg30'), avg7 = pick('avg7'), avg = pick('avg'), low = pick('low');
   const t = holoOnly ? (tp.holofoil ?? tp['reverse-holofoil'] ?? tp.normal) : (tp.normal ?? tp.holofoil ?? tp['reverse-holofoil']);
   const usd = pos(t?.marketPrice) ?? pos(t?.midPrice), alt = usd != null ? r2(usd * fx) : null;
@@ -45,7 +46,7 @@ function quote(card: any, fx: number) {
   if (eur == null) { eur = alt; basis = 'tcgplayer'; }
   // numéro du produit chez TCGplayer : sert de visuel de dernier recours quand aucune autre source n'en a
   const tpId = t?.productId ?? card.variants_detailed?.find((x: any) => x.thirdParty?.tcgplayer)?.thirdParty.tcgplayer ?? null;
-  return { eur: r2(eur), basis: eur == null ? null : basis + (holoOnly && basis !== 'tcgplayer' ? '-holo' : ''), trend, avg30, avg7, low, usd, alt, tp: tpId != null ? String(tpId) : null,
+  return { eur: r2(eur), basis: eur == null ? null : basis, trend, avg30, avg7, low, usd, alt, tp: tpId != null ? String(tpId) : null,
     cm: cm.idProduct ?? card.variants_detailed?.find((x: any) => x.thirdParty?.cardmarket)?.thirdParty.cardmarket ?? null };
 }
 

@@ -74,7 +74,7 @@ export function stats(rows, coll, profile, since) {
     if (since && !stableSince(since[r.id])) { st.pending++; continue; }
     st.uniq++; st.qty += q; st.dbl += q - 1; st.value += q * (r.price_eur || 0); st.top = Math.max(st.top, r.price_eur || 0);
     st.langs.add(r.lang); if (r.serie_id) st.series.add(r.serie_id); if (r.lang === 'ja') st.jp++;
-    const s = st.sets[r.set_id] ||= { own: 0, total: r.set_total || 0 }; if (r.num && r.num <= s.total) s.own++;
+    const s = st.sets[r.set_id] ||= { own: 0, total: r.set_total || 0 }; if (!r.variant && r.num && r.num <= s.total) s.own++;
     if (r.num && s.total && r.num > s.total) st.secretRare++;
     if (r.num === 1) st.first++; if (r.num === 151) st.n151++;
     if (r.released) st.oldest = Math.min(st.oldest, +r.released.slice(0, 4));

@@ -20,10 +20,10 @@ export async function rpc(fn, body) {
 const later = (x, y) => ((x?.at || 0) >= (y?.at || 0) ? x : y);
 
 export function merge(a = {}, b = {}) {
-  const month = Date.now() - 30 * 864e5;
+  const month = Date.now() - 30 * 864e5, vieux = new Date(Date.now() - 10 * 864e5).toISOString().slice(0, 10);
   const deleted = Object.fromEntries(Object.entries({ ...a.deleted, ...b.deleted }).filter(([, t]) => t > month));
   const devoirs = {};
-  for (const d of [...(a.devoirs || []), ...(b.devoirs || [])]) if (d?.id && !deleted[d.id]) devoirs[d.id] = d;
+  for (const d of [...(a.devoirs || []), ...(b.devoirs || [])]) if (d?.id && !deleted[d.id] && d.pour >= vieux) devoirs[d.id] = d;   // devoirs passés depuis 10 j : retirés (leur fiche reste)
   const pick = (x = {}, y = {}) => {
     const out = {};
     for (const id of new Set([...Object.keys(x), ...Object.keys(y)])) if (devoirs[id]) out[id] = later(x[id], y[id]);
@@ -47,9 +47,13 @@ export default async function handler(req, res) {
   if (!SUPABASE_URL || !SUPABASE_KEY) return res.json({ off: true });
   try {
     const id = famille(req.headers['x-pin'] || '');
-    const state = merge(await rpc('devoirs_get', { p_famille: id }), req.body || {});
+    const { since = 0, ...envoi } = req.body || {};
+    const state = merge(await rpc('devoirs_get', { p_famille: id }), envoi);
     await rpc('devoirs_put', { p_famille: id, p_data: state });
-    res.json(state);
+    // On ne renvoie que ce qui a changé depuis la dernière synchro de cet appareil (10 min de marge pour les horloges).
+    const depuis = Number(since) ? Number(since) - 600000 : 0;
+    const recent = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => (v?.at || 0) > depuis));
+    res.json({ ...state, packs: recent(state.packs), results: recent(state.results), fiches: recent(state.fiches), now: Date.now() });
   } catch (e) {
     res.status(502).json({ error: e.message });
   }

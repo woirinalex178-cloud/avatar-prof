@@ -81,7 +81,7 @@ Céleste est en CM2 : si la consigne mentionne d'autres niveaux (CM1…), ne tra
  "a_retenir" (3 à 5 phrases essentielles), une "astuce" (moyen mnémotechnique), 1 à 3 "pieges" (erreurs fréquentes).
 3. Ajoute les VISUELS dans la fiche. ${VISUELS}
 4. Crée une BANQUE de questions variées (on en tirera au hasard à chaque entraînement) :
- exercice : 10 questions ; revision : 16 questions ; evaluation : 24 questions (mélange des 3 niveaux).
+ exercice : 8 questions ; revision : 12 questions ; evaluation : 14 questions (mélange des 3 niveaux). D'autres seront demandées plus tard : sois concis.
  En HISTOIRE inclus 2 à 3 questions "frise" et 1 "ordre" ; en GÉOGRAPHIE 2 à 3 questions "carte" ;
  en SCIENCES 2 à 3 questions "schema" et 1 à 2 "ordre".
 ${REGLES_Q}
@@ -147,8 +147,8 @@ export default async function handler(req, res) {
     }
     if (action === 'more' && devoir?.consigne) {
       const p = MORE.replace('{LIEU}', lieu(req.body.profil)).replace('{MAT}', devoir.matiere || '?').replace('{TXT}', devoir.consigne.slice(0, 1500))
-        .replace('{DEJA}', (req.body.deja || []).slice(-60).map(q => '- ' + String(q).slice(0, 160)).join('\n') || '(aucune)')
-        .replace('{N}', Math.min(Number(req.body.n) || 12, 20));
+        .replace('{DEJA}', (req.body.deja || []).slice(-40).map(q => '- ' + String(q).slice(0, 160)).join('\n') || '(aucune)')
+        .replace('{N}', Math.min(Number(req.body.n) || 10, 12));
       return res.json(propre(await gemini([{ text: p }], { temperature: 0.9 })));
     }
     if (action === 'visuels' && devoir?.consigne) {

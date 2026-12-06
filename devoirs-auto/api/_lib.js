@@ -63,15 +63,19 @@ export async function gemini(parts, { json = true, temperature = 0.7 } = {}) {
   if (!key) throw new Error('GEMINI_API_KEY manquante');
   const env = process.env.GEMINI_MODEL;
   const liste = [...new Set([...(env && env !== 'auto' ? [env] : []), ...(await listModels(key))])];
-  const fin = Date.now() + 52000;
+  const fin = Date.now() + 54000;
   let err;
-  for (const [i, model] of liste.entries()) {
+  for (const model of liste) {
     const reste = fin - Date.now();
     if (reste < 8000) break;
-    try { console.log('gemini', model); return await call(model, key, parts, { json, temperature }, i === 0 ? Math.min(32000, reste) : reste); }
-    catch (e) { err = e; console.warn('gemini échec', model, e.name, String(e.message).slice(0, 150));
-      if (e.status === 503 || e.status === 429) await new Promise(ok => setTimeout(ok, 1500)); if (e.status === 401 || e.status === 403) break; }   // clé refusée : inutile d'insister
+    try { console.log('gemini', model); return await call(model, key, parts, { json, temperature }, reste); }   // tout le temps restant : un modèle lent mais qui répond vaut mieux qu'un abandon
+    catch (e) {
+      err = e; console.warn('gemini échec', model, e.name, String(e.message).slice(0, 150));
+      if (e.status === 401 || e.status === 403 || e.name === 'TimeoutError' || e.name === 'AbortError') break;   // clé refusée, ou plus le temps d'essayer un autre modèle
+      if (e.status === 503 || e.status === 429) await new Promise(ok => setTimeout(ok, 1500));
+    }
   }
+  if (err?.status === 401 || err?.status === 403) throw new Error('Clé Gemini refusée (403) : il faut en créer une nouvelle');
   if (err?.name === 'TimeoutError' || err?.name === 'AbortError') throw new Error('Gemini trop lent : réessaie dans un instant');
   if (err?.status === 503 || err?.status === 429) throw new Error('Gemini est débordé en ce moment : réessaie dans quelques minutes');
   if (err?.status === 'json') throw new Error('Gemini a mal répondu : réessaie');

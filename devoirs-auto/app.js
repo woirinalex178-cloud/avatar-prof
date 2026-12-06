@@ -41,32 +41,41 @@ async function api(path, body) {
   return d;
 }
 
+// Une seule demande à Gemini à la fois : sinon elles se ralentissent et dépassent toutes la limite de 60 s.
+let fileIA = Promise.resolve();
+const ia = body => { const p = fileIA.then(() => api('generate', body)); fileIA = p.catch(() => {}); return p; };
+
 // ---------- Sauvegarde locale + synchro entre appareils ----------
 let syncTimer, syncing = false, again = false;
-function save() { store.set('etat', S); clearTimeout(syncTimer); syncTimer = setTimeout(sync, 1500); }
+function save() { store.set('etat', S); clearTimeout(syncTimer); syncTimer = setTimeout(sync, 3000); }
 
 // Même fusion que le serveur (api/sync.js) : rien ne se perd entre appareils ni pendant une synchro.
 const later = (x, y) => ((x?.at || 0) >= (y?.at || 0) ? x : y);
 function merge(a = {}, b = {}) {
-  const deleted = { ...a.deleted, ...b.deleted }, devoirs = {};
-  for (const d of [...(a.devoirs || []), ...(b.devoirs || [])]) if (d?.id && !deleted[d.id]) devoirs[d.id] = d;
+  const deleted = { ...a.deleted, ...b.deleted }, devoirs = {}, vieux = new Date(Date.now() - 10 * 864e5).toLocaleDateString('sv');
+  for (const d of [...(a.devoirs || []), ...(b.devoirs || [])]) if (d?.id && !deleted[d.id] && d.pour >= vieux) devoirs[d.id] = d;
   const pick = (x = {}, y = {}, all) => Object.fromEntries([...new Set([...Object.keys(x), ...Object.keys(y)])]
     .filter(id => all || devoirs[id]).map(id => [id, later(x[id], y[id])]));
   return { devoirs: Object.values(devoirs).sort((p, q) => p.pour.localeCompare(q.pour)), packs: pick(a.packs, b.packs),
     results: pick(a.results, b.results), deleted, fiches: pick(a.fiches, b.fiches, true), profil: later(a.profil, b.profil),
-    jours: [...new Set([...(a.jours || []), ...(b.jours || [])])].sort().slice(-60) };
+    jours: [...new Set([...(a.jours || []), ...(b.jours || [])])].sort().slice(-60), syncAt: Math.max(a.syncAt || 0, b.syncAt || 0) };
 }
+// Synchro légère : on n'envoie que ce qui a changé depuis la dernière fois (avant : tout l'historique, 1,5 Mo à chaque fois).
+const changes = () => {
+  const depuis = (S.syncAt || 0) - 600000, recent = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => !S.syncAt || (v?.at || 0) > depuis));
+  return { since: S.syncAt || 0, devoirs: S.devoirs, deleted: S.deleted, jours: S.jours, profil: S.profil,
+    packs: recent(S.packs), results: recent(S.results), fiches: recent(S.fiches) };
+};
 
 async function sync() {
   if (!store.get('pin', '')) return;
   if (syncing) { again = true; return; }
   syncing = true; $('#cloud').className = 'pill cloud busy';
   try {
-    const r = await api('sync', S);
+    const r = await api('sync', changes());
     if (!r.off) {
       // Fusion (et non remplacement) : garde ce qui a été ajouté pendant l'aller-retour (ex. devoirs ONE).
-      const local = S; S = merge(r, local); store.set('etat', S);
-      if (S.devoirs.length !== r.devoirs.length || Object.keys(S.packs).length !== Object.keys(r.packs || {}).length) again = true;
+      const local = S; S = merge(r, local); S.syncAt = r.now || Date.now(); store.set('etat', S);
     }
     $('#cloud').className = 'pill cloud' + (r.off ? ' off' : '');
     $('#cloud').title = r.off ? 'Synchro non configurée' : 'Sauvegardé sur tous les appareils';
@@ -155,23 +164,27 @@ function render() {
   }
 }
 
-async function prepare(d) {
-  if (busy.has(d.id) || S.packs[d.id]) return;
+const echec = {};   // devoir qui vient d'échouer : pas de nouvel essai automatique avant 3 min (le bouton « Préparer » réessaie tout de suite)
+async function prepare(d, auto = false) {
+  if (busy.has(d.id) || S.packs[d.id] || (auto && Date.now() - (echec[d.id] || 0) < 180000)) return;
   busy.add(d.id); render();
   try {
-    const p = { ...(await api('generate', { action: 'make', devoir: d, profil: S.profil })), at: Date.now() };
+    const p = { ...(await ia({ action: 'make', devoir: d, profil: S.profil })), at: Date.now() };
     S.packs[d.id] = p;
     S.fiches[d.id] = { matiere: d.matiere, consigne: d.consigne, titre: p.titre, type: p.type, fiche: { ...ficheOf(p), visuels: 2 }, date: today(), at: Date.now() };
     save();
     if (catOf(d) === 'Géographie' && !ficheOf(p).cartes?.length) enrichir(d.id, S.fiches[d.id]);   // pas de carte reçue : on la redemande
   }
-  catch (e) { status('⚠️ ' + e.message); }
+  catch (e) { echec[d.id] = Date.now(); status('⚠️ ' + e.message); }
   busy.delete(d.id); render();
 }
 
 // Automatique : prépare chaque devoir à venir, un par un (quota gratuit).
+let preparant = false;
 async function prepareAll() {
-  for (const d of S.devoirs.filter(d => d.pour >= today() && !S.packs[d.id])) await prepare(d);
+  if (preparant) return; preparant = true;   // une seule tournée à la fois
+  try { for (const d of S.devoirs.filter(d => d.pour >= today() && !S.packs[d.id]).sort((a, b) => a.pour.localeCompare(b.pour))) await prepare(d, true); }
+  finally { preparant = false; }
 }
 
 async function syncOne() {
@@ -328,11 +341,12 @@ function draw(p, n) {
 
 // Ajoute de nouvelles questions à la banque (jamais les mêmes).
 async function more(d, n = 12) {
-  const r = await api('generate', { action: 'more', profil: S.profil, devoir: d, deja: S.packs[d.id].questions.map(q => q.enonce), n });
+  const r = await ia({ action: 'more', profil: S.profil, devoir: d, deja: S.packs[d.id].questions.map(q => q.enonce), n });
   const p = S.packs[d.id];   // relu après l'attente : la synchro a pu remplacer l'objet
   if (!p) return;
   const seen = new Set(p.questions.map(q => norm(q.enonce)));
   for (const q of r.questions || []) if (q.enonce && !seen.has(norm(q.enonce))) { seen.add(norm(q.enonce)); p.questions.push(q); }
+  if (p.questions.length > 60) p.questions = p.questions.slice(-60);   // banque plafonnée : app plus légère, synchro plus rapide
   p.vus ||= {}; p.at = Date.now(); save();
 }
 const unseen = p => p.questions.filter(q => { const j = jouable(q); return j && !vu(p, j); }).length;
@@ -348,7 +362,7 @@ async function train(d, goal = false) {
     show('train'); $('#t-end').hidden = true; $('#t-memo').hidden = true; $('#t-kind').textContent = ''; $('#t-title').textContent = emojiOf(d) + ' ' + (p.titre || d.matiere);
     $('#t-q').hidden = false;
     $('#t-q').innerHTML = '<p class="status"><i class="spin"></i> ' + (goal ? '🦉 Je prépare de nouvelles questions pour ton objectif 20/20…' : '🦉 Je prépare de nouvelles questions…') + '</p>';
-    await Promise.race([more(d, Math.min(20, n - unseen(p) + 4)).catch(() => {}), new Promise(ok => setTimeout(ok, 20000))]);
+    await Promise.race([more(d, Math.min(12, n - unseen(p) + 3)).catch(() => {}), new Promise(ok => setTimeout(ok, 20000))]);
     if (moi !== partie || $('#v-train').hidden) return;   // une autre partie a été lancée, ou on est revenu en arrière
     p = S.packs[d.id];
   }
@@ -356,7 +370,7 @@ async function train(d, goal = false) {
   n = Math.min(n, p.questions.length);
   const qs = draw(p, n);
   n = qs.length;   // des questions écartées (réponse dans l'énoncé) : le total suit ce qui est vraiment posé
-  if (unseen(p) < 20) more(d, 20).catch(() => {});   // en arrière-plan : de quoi varier la prochaine partie (et le 20/20)
+  if (unseen(p) < (goal ? 20 : 12)) more(d, 12).catch(() => {});   // en arrière-plan : de quoi varier la prochaine partie (et le 20/20)
   save();
 
   let k = 0, score = 0, tries = 0, combo = 0;
@@ -690,7 +704,7 @@ async function enrichir(id, meta) {
   status('');
   const note = el('p', 'status', '🦉 J\'ajoute une frise, un schéma, des personnages ou une carte à ta fiche…'); $('#fiche-box').prepend(note);
   try {
-    const v = await api('generate', { action: 'visuels', devoir: d, titre: meta.titre, profil: S.profil });
+    const v = await ia({ action: 'visuels', devoir: d, titre: meta.titre, profil: S.profil });
     const plus = { frise: v.frise || [], personnages: v.personnages || [], carte: null, cartes: v.cartes || (v.carte ? [v.carte] : []), schema: v.schema || null, visuels: 2 };
     S.fiches[id] = { ...S.fiches[id], ...meta, fiche: { ...f, ...plus }, at: Date.now() };
     const p = S.packs[id];

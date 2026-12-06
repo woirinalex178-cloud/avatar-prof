@@ -53,6 +53,8 @@ async function call(model, key, parts, { json, temperature }, ms, think = true) 
     const e = new Error(`Gemini ${r.status} (${model}) : ${msg.slice(0, 200)}`); e.status = r.status; throw e;
   }
   const d = await r.json();
+  const u = d.usageMetadata || {};   // jetons facturés : entrée, sortie, réflexion
+  console.log('jetons', model, 'entrée', u.promptTokenCount || 0, '| sortie', u.candidatesTokenCount || 0, '| réflexion', u.thoughtsTokenCount || 0);
   const txt = d.candidates?.[0]?.content?.parts?.filter(p => !p.thought).map(p => p.text || '').join('') || '';
   return json ? lireJSON(txt) : txt;
 }

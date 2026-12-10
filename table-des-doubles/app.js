@@ -1312,7 +1312,7 @@ function curve(data, W, H, pad = 4) {
 }
 // D'où vient la cote : la valeur retenue, sa date, les autres relevés Cardmarket, et le second avis
 // (TCGplayer, marché américain converti en euros). Un écart de plus de 30 % entre les deux est signalé.
-const BASIS = { trend: 'tendance Cardmarket', avg30: 'moyenne 30 jours Cardmarket', avg7: 'moyenne 7 jours Cardmarket', avg: 'moyenne Cardmarket', tcgplayer: 'TCGplayer (marché américain, converti en euros)' };
+const BASIS = { trend: 'tendance Cardmarket', avg30: 'moyenne 30 jours Cardmarket', avg7: 'moyenne 7 jours Cardmarket', avg: 'moyenne Cardmarket', tcgplayer: 'TCGplayer (marché américain, converti en euros)', equiv: 'indicative, reprise de la même carte en japonais (pas de marché suivi pour cette langue)' };
 const quoteCache = new Map();
 async function quoteBox(c) {
   if (!c?.id) return '';
@@ -1733,7 +1733,7 @@ async function compte() {
   $('#af').onsubmit = async e => {
     e.preventDefault(); const err = $('#aerr'); err.textContent = '';
     const email = $('#ae').value.trim(), password = $('#ap').value;
-    if (mode === 'in') { const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) return err.textContent = 'E-mail ou mot de passe incorrect, ou e-mail pas encore confirmé.'; await loadSession(); location.hash = '#/classeur'; return; }
+    if (mode === 'in') { const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) { err.textContent = 'E-mail ou mot de passe incorrect, ou e-mail pas encore confirmé.'; toast(err.textContent, true); return; } await loadSession(); location.hash = S.profile ? '#/classeur' : '#/compte'; if (!S.profile) route(); return; }
     const md = readProfileFields(err); if (!md) return;
     const { data, error } = await sb.auth.signUp({ email, password, options: { data: md, emailRedirectTo: location.origin } });
     if (error) return err.textContent = error.message;
@@ -2184,7 +2184,7 @@ document.addEventListener('click', async e => {
   else if (d.avk !== undefined) { S.pav = [+d.avk, S.pav?.[1] ?? 0]; drawAvPick(); }
   else if (d.avh !== undefined) { S.pav = [S.pav?.[0] ?? 0, +d.avh]; drawAvPick(); }
   else if (d.ot) { S.otab = d.ot; offres(); }
-  else if (d.am) { S.amode = d.am; compte(); }
+  else if (d.am) { const em = $('#ae')?.value; S.amode = d.am; await compte(); if (em && $('#ae')) $('#ae').value = em; }
   else if (d.ts !== undefined) { S.tset = d.ts || null; document.querySelectorAll('#tset button').forEach(b => b.setAttribute('aria-pressed', b === t)); drawListings(); }
   else if (d.card) { S.tq = S.cards[d.card]?.name || ''; }
   else if ('close' in d) close();
@@ -2195,7 +2195,7 @@ document.addEventListener('click', async e => {
   else if ('express' in d) expressModal();
   else if ('names' in d) nameSearch();
   else if ('connect' in d) { const { data, error } = await sb.functions.invoke('payments/connect'); if (error || !data?.url) return toast(data?.error || 'Activation des ventes bientôt disponible.', true); location.href = data.url; }
-  else if (d.delpost) { await sb.from('posts').delete().eq('id', d.delpost); route(); }
+  else if (d.delpost) { if (!confirm('Supprimer ce message ? C\'est définitif.')) return; const { error } = await sb.from('posts').delete().eq('id', d.delpost); if (error) return toast(errMsg(error), true); toast('Message supprimé'); if (location.hash === `#/forum/t/${d.delpost}`) location.hash = "#/forum"; else route(); }
   else if (d.editpost) editPost(+d.editpost);
   else if (d.fs) location.hash = `#/forum/${d.fs}`;
   else if (d.vote) votePost(+d.vote);

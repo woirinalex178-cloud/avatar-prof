@@ -475,7 +475,7 @@ function auctionBox(l, mine) {
       <div class="row2"><label class="f">Ton enchère (min. ${eur2(bidMin(a))})<input type="number" id="bidv" min="${bidMin(a)}" step="0.5" inputmode="decimal" value="${bidMin(a)}"></label>
       <label class="f">Livraison si tu gagnes<select id="bidship">${SHIP().map(([k, i, n, p]) => `<option value="${k}" ${k === rec ? 'selected' : ''}>${i} ${n}${p ? ' · ' + eur(p) : ''}</option>`).join('')}</select></label></div>
       <button class="btn" id="bidgo" type="button">🔨 Enchérir</button><p class="err" id="biderr"></p>
-      <p class="small mut" style="margin:0">Ton enchère t'engage : si tu gagnes, tu paies la carte + protection acheteur (${eur(S.st.buyer_fixed ?? .5)} + ${Math.round((S.st.buyer_rate ?? .03) * 100)} %) + livraison, par le paiement sécurisé. Une enchère dans les 2 dernières minutes prolonge de 2 min.</p>`}
+      <p class="small mut" style="margin:0">Ton enchère t'engage : si tu gagnes, tu paies la carte + protection acheteur (${eur(S.st.buyer_fixed ?? .5)} + ${Math.round((S.st.buyer_rate ?? .03) * 100)} %, minimum ${eur(S.st.buyer_min ?? .99)}) + livraison, par le paiement sécurisé. Une enchère dans les 2 dernières minutes prolonge de 2 min.</p>`}
       <details style="margin-top:8px"><summary class="small">Historique des enchères</summary><ol class="bidh small" id="bidh"><li class="mut">…</li></ol></details>`;
     const go = $('#bidgo'); if (go) go.onclick = bid;
     box.querySelector('details').ontoggle = e => { if (e.target.open) history(); };
@@ -526,20 +526,20 @@ async function listForm(cardId) {
   modal(`<div class="split lsplit"><div class="lthumb">${img(c, true)}</div><form class="form" id="lf"><h2 style="margin:0">Poser sur la table</h2><p class="mut small" style="margin:0">${esc(nm(c))} · ${c.local_id} · cote ${eur(c.price_eur)}</p>
     <label class="f">État<select id="lc">${Object.entries(COND).map(([k, v]) => `<option value="${k}">${k} · ${v[0]} — ${v[1]}</option>`).join('')}</select></label>
     <div class="seg" id="lmode"><button type="button" data-lm="fix" aria-pressed="true">💶 Prix fixe</button><button type="button" data-lm="auc" aria-pressed="false">🔨 Enchère</button></div>
-    <div class="row2" id="lfix"><label class="f">Prix de vente (€)<input type="number" id="lp" min="0.5" step="0.5" inputmode="decimal"></label><label class="ck" style="align-self:end"><input type="checkbox" id="lt" checked> J'accepte les échanges</label></div>
-    <div class="row2" id="lauc" hidden><label class="f">Prix de départ (€)<input type="number" id="lsp" min="0.5" step="0.5" inputmode="decimal"></label><label class="f">Durée<select id="ldays"><option value="1">1 jour</option><option value="3" selected>3 jours</option><option value="7">7 jours</option></select></label></div>
+    <div class="row2" id="lfix"><label class="f">Prix de vente (€)<input type="number" id="lp" min="${S.st.min_cash ?? 1}" step="0.5" inputmode="decimal"></label><label class="ck" style="align-self:end"><input type="checkbox" id="lt" checked> J'accepte les échanges</label></div>
+    <div class="row2" id="lauc" hidden><label class="f">Prix de départ (€)<input type="number" id="lsp" min="${S.st.min_cash ?? 1}" step="0.5" inputmode="decimal"></label><label class="f">Durée<select id="ldays"><option value="1">1 jour</option><option value="3" selected>3 jours</option><option value="7">7 jours</option></select></label></div>
     <p class="small mut" id="lhint" style="margin:0"></p>
     <div class="panel small">🔐 Écris ce code sur un papier et photographie-le à côté de ta carte : <b class="mono" style="font-size:18px">${code}</b><br><span class="mut">Il prouve que tu as vraiment la carte. ${need ? 'Photo obligatoire pour cette carte (cote ≥ ' + eur(S.st.photo_required_from || 50) + ').' : 'Recommandé.'}</span></div>
     <label class="f">Photos de TA carte avec le code (3 maximum : recto, verso, défaut)<input type="file" id="lph" accept="image/*" capture="environment" multiple ${need ? 'required' : ''}></label>
     <label class="f">Note (optionnel, 280 car.)<textarea id="ln" maxlength="280" placeholder="Ex : sortie de booster, sous sleeve depuis."></textarea></label>
     <p class="err" id="lerr"></p><button class="btn">Poser mon double</button></form></div>`);
-  const hint = () => { const k = COND[$('#lc').value][2], sug = c.price_eur ? Math.max(0.5, Math.round(c.price_eur * k * 2) / 2) : null; $('#lp').placeholder = 'vide = échange seul'; $('#lhint').innerHTML = sug ? `Prix conseillé en ${$('#lc').value} : <b>${eur(sug)}</b> (cote × ${k}) <button type="button" class="btn sm ghost" id="lsug">Utiliser ce prix</button> · laisse vide pour échange seul.` : 'Laisse vide pour échange seul.'; const u = $('#lsug'); if (u) u.onclick = () => { $('#lp').value = sug; }; };
+  const hint = () => { const k = COND[$('#lc').value][2], sug = c.price_eur ? Math.max(S.st.min_cash ?? 1, Math.round(c.price_eur * k * 2) / 2) : null; $('#lp').placeholder = 'vide = échange seul'; $('#lhint').innerHTML = sug ? `Prix conseillé en ${$('#lc').value} : <b>${eur(sug)}</b> (cote × ${k}) <button type="button" class="btn sm ghost" id="lsug">Utiliser ce prix</button> · laisse vide pour échange seul.` : 'Laisse vide pour échange seul.'; const u = $('#lsug'); if (u) u.onclick = () => { $('#lp').value = sug; }; };
   $('#lc').onchange = hint; hint();
   let auc = false;
   $('#lmode').onclick = e => { const b = e.target.closest('[data-lm]'); if (!b) return; auc = b.dataset.lm === 'auc';
     $('#lmode').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#lfix').hidden = auc; $('#lauc').hidden = !auc;
     if (auc) $('#lhint').textContent = 'Les membres enchérissent (+5 % minimum à chaque fois). À la fin, le meilleur enchérisseur paie via le paiement sécurisé, comme une vente. Sans enchère, l\'annonce est retirée.'; else hint();
-    $('#lsp').placeholder = c.price_eur ? Math.max(0.5, Math.round(c.price_eur * COND[$('#lc').value][2])) : '1'; };
+    $('#lsp').placeholder = c.price_eur ? Math.max(S.st.min_cash ?? 1, Math.round(c.price_eur * COND[$('#lc').value][2])) : '1'; };
   $('#ln').oninput = () => guardInput($('#ln'), $('#lerr'));
   $('#lf').onsubmit = async e => {
     e.preventDefault(); if (!guardInput($('#ln'), $('#lerr'))) return;
@@ -1781,7 +1781,7 @@ function regles() {
    <li><b>Contrefaçons interdites.</b> Toute fausse carte signalée entraîne l'exclusion définitive.</li>
    <li><b>Trophées mérités.</b> Les compteurs (cartes, scans, défis) sont tenus par la base, pas par ton téléphone. Une carte compte pour les trophées après 7 jours dans ton classeur, et un trophée s'éteint si la condition n'est plus vraie.</li>
   </ol>
-  <h3>Frais</h3><p class="mut">Vendeur : 0 %. Acheteur : protection acheteur de ${eur(S.st.buyer_fixed ?? 0.5)} + ${((S.st.buyer_rate ?? 0.03) * 100).toLocaleString('fr-FR')} % du prix, qui finance le paiement sécurisé et la médiation. Échanges carte contre carte : gratuits pendant la bêta, puis 0,99 € par personne. 3 échanges offerts à l'inscription, +1 par ami parrainé (après sa première transaction réussie). Tant qu'un des deux membres a moins de 3 transactions réussies, une transaction est plafonnée à ${eur(S.st.new_account_cap ?? 100)}.</p>
+  <h3>Frais</h3><p class="mut">Vendeur : 0 %. Acheteur : protection acheteur de ${eur(S.st.buyer_fixed ?? 0.5)} + ${((S.st.buyer_rate ?? 0.03) * 100).toLocaleString('fr-FR')} % du prix (minimum ${eur(S.st.buyer_min ?? 0.99)}), qui finance le paiement sécurisé et la médiation. Échanges carte contre carte : gratuits pendant la bêta, puis 0,99 € par personne. 3 échanges offerts à l'inscription, +1 par ami parrainé (après sa première transaction réussie). Tant qu'un des deux membres a moins de 3 transactions réussies, une transaction est plafonnée à ${eur(S.st.new_account_cap ?? 100)}.</p>
   <p class="mut small">Le détail juridique est dans les <a href="#/legal/cgu">CGU</a> et les <a href="#/legal/cgv">conditions de vente</a>.</p>
   <h3>Données</h3><p class="mut">Ta date de naissance reste privée. Ton pseudo, ta région et ton nombre d'échanges sont publics. Ton adresse postale n'est jamais publique : elle n'est montrée qu'à ton partenaire, une fois la transaction payée ou l'échange accepté. Tu peux cacher ta collection et tes trophées dans Compte.</p></div>`;
 }

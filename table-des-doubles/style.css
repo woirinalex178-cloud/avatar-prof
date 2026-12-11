@@ -667,3 +667,11 @@ details>summary{cursor:pointer}
 /* versions d'une carte : liseré pour les reverse, doré pour les 1res éditions */
 .tile[data-id$="-rev"] .cimg{box-shadow:0 0 0 2px #9fe3ff88}
 .tile[data-id$="-ed1"] .cimg{box-shadow:0 0 0 2px #e0b85caa}
+/* audit UX déc. 2026 */
+html{overflow-x:clip}
+.tile *{overflow-wrap:anywhere}
+.searchbar{display:flex;align-items:center;gap:10px;width:100%;max-width:560px;min-height:48px;margin:14px 0;padding:0 16px;border-radius:24px;border:1px solid #ffffff2e;background:#0007;color:var(--txt);font:inherit;text-align:left;cursor:text}
+.searchbar span{color:var(--mut,#aab);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (pointer:coarse){.btn.sm,.seg button,.chip,footer a{min-height:44px}.qty button,.tile .q button{min-width:40px;min-height:40px}}
+@media (max-width:640px){.lsplit .lthumb{max-width:120px;margin:0 auto}}
+input[type=file]{max-width:100%;font-size:13px}

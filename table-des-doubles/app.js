@@ -87,7 +87,7 @@ async function loadCatalog() {
   const page = n => sb.from('sets').select('id,lang,code,name,name_fr,serie_id,serie_name,total,card_count,released').gt('card_count', 0).order('released', { ascending: false, nullsFirst: false }).order('id').range(n * 1000, n * 1000 + 999);
   const [a, b, c, { data: st }] = await Promise.all([page(0), page(1), page(2), sb.from('settings').select('*').single()]);
   S.sets = [...(a.data || []), ...(b.data || []), ...(c.data || [])]; S.fee = st?.fee_rate ?? S.fee; S.st = st || {};
-  try { S.lang = localStorage.getItem('tdd_lang') || S.lang; } catch { }
+  try { S.lang = localStorage.getItem('tdd_lang') || S.lang; S.set = localStorage.getItem('tdd_set') || S.set; } catch { }
   pickDefaultSet();
 }
 function pickDefaultSet() { if (!S.sets.some(s => s.id === S.set && s.lang === S.lang)) S.set = S.sets.find(s => s.lang === S.lang)?.id || null; }
@@ -217,7 +217,7 @@ async function route() {
 
 async function home() {
   const [{ data: top0 }, { count }] = await Promise.all([
-    sb.from('cards').select('*').eq('lang', S.lang === 'ja' ? 'en' : S.lang).not('image', 'is', null).not('price_eur', 'is', null).order('price_eur', { ascending: false }).limit(5),
+    sb.from('cards').select('*').eq('lang', S.lang === 'ja' ? 'en' : S.lang).not('image', 'is', null).not('price_eur', 'is', null).is('variant', null).order('price_eur', { ascending: false }).limit(5),
     sb.from('listings').select('id', { count: 'exact', head: true }).eq('status', 'active')
   ]);
   const top = top0 || []; remember(top);
@@ -226,6 +226,7 @@ async function home() {
   <section class="hero">
     <div><h1>Par des collectionneurs,<br>pour des <span style="color:var(--gold)">collectionneurs</span>.</h1>
     <p class="lead">Coche les cartes que tu possèdes, suis la cote de ta collection, puis pose tes doubles sur la table pour les échanger ou les vendre en toute sécurité.</p>
+    <button class="searchbar" data-names>🔎 <span>Chercher une carte : nom, numéro (ex. pikachu 025)…</span></button>
     <div class="seg"><a class="btn" href="#/classeur">Remplir mon classeur</a><a class="btn ghost" href="#/table">Voir la table</a><a class="btn ghost" href="#/guide">📖 Guide des échanges</a><button class="btn ghost" data-scan>📷 Scanner une carte</button><button class="btn ghost" data-scan="auth">🔍 Authentifier</button></div>
     <div class="stats"><div><b>${nbCards}</b><span class="mut small">cartes · ${S.sets.length} sets · ${Object.keys(LANGS).length} langues</span></div><div><b>${count ?? 0}</b><span class="mut small">doubles sur la table</span></div><div><b>0 %</b><span class="mut small">de frais vendeur</span></div></div></div>
     <div class="fan">${top.map((c, i) => `<img src="${artUrl(c)}" alt="${esc(nm(c))}" style="--r:${(i - 2) * 11}deg">`).join('')}</div>
@@ -262,7 +263,7 @@ function setPicker() {
     <label class="f">Extension<select id="pset">${Object.entries(groups).map(([g, ss]) => `<optgroup label="${esc(g)}">${ss.map(s => `<option value="${s.id}" ${s.id === S.set ? 'selected' : ''}>${s.lang === 'ja' ? s.code + ' · ' : ''}${esc(setName(s))}${s.released ? ' · ' + s.released.slice(0, 4) : ''}${S.prog[s.id] ? ` · ${setPct(s)}%` : ''}</option>`).join('')}</optgroup>`).join('')}</select></label>
   </div>`;
 }
-const binder = { mode: 'owned', size: 9, cinema: false, playing: false, current: 0, opened: false };
+const binder = { mode: (() => { try { return sessionStorage.getItem('b_mode') || 'owned'; } catch { return 'owned'; } })(), size: 9, cinema: false, playing: false, current: 0, opened: false };
 let binderTimer;
 // Le classeur s'ouvre comme un vrai classeur : couverture au logo, puis les pages.
 // Posée sur <body>, l'animation survit au rechargement du contenu et couvre le temps de chargement.
@@ -277,6 +278,7 @@ function playBinderOpening() {
 }
 async function classeur() {
   clearTimeout(binderTimer);
+  try { if (S.set) localStorage.setItem('tdd_set', S.set); sessionStorage.setItem('b_mode', binder.mode); } catch { }
   if (binder.mode !== 'catalog' && !binder.cinema && !binder.opened) { playBinderOpening(); binder.opened = true; }
   if (binder.mode === 'catalog') {
     await catalogClasseur();
@@ -385,7 +387,7 @@ async function catalogClasseur() {
     </div>
   </div>
   <div class="bar" style="margin-top:18px"><div class="seg" id="flt">${[['all', 'Toutes'], ['own', 'Possédées'], ['miss', 'Manquantes'], ['dbl', 'Doubles']].map(([k, n]) => `<button data-f="${k}" aria-pressed="${S.filter === k}">${n}</button>`).join('')}</div>
-  <button class="btn sm" data-scan>📷 Scanner</button><button class="btn sm" data-scan="burst">⚡ Rafale</button><button class="btn sm ghost" data-names>🔎 Par nom</button><button class="btn sm ghost" data-express>⌨️ Saisie express</button><button class="btn sm ghost" data-csv>⬆️ Importer / exporter</button><a class="btn sm ghost" href="#/souhaits">⭐ Mes souhaits${S.wish.size ? ' (' + S.wish.size + ')' : ''}</a></div>
+  <button class="btn sm" data-scan>📷 Scanner</button><button class="btn sm" data-scan="burst">⚡ Rafale</button><button class="btn sm ghost" data-names>🔎 Chercher</button><button class="btn sm ghost" data-express>⌨️ Saisie express</button><button class="btn sm ghost" data-csv>⬆️ Importer / exporter</button><a class="btn sm ghost" href="#/souhaits">⭐ Mes souhaits${S.wish.size ? ' (' + S.wish.size + ')' : ''}</a></div>
   <div class="sortbar"><label class="small mut" for="csort">Classer par</label><select id="csort" aria-label="Classement des cartes">${[['num', 'Numéro (ordre de la série)'], ['price', 'Cote : de la plus chère à la moins chère'], ['cheap', 'Cote : de la moins chère à la plus chère'], ['rare', 'Rareté : de la plus rare à la plus commune'], ['common', 'Rareté : de la plus commune à la plus rare'], ['name', 'Nom (A → Z)'], ['qty', 'Quantité possédée']].map(([k, n]) => `<option value="${k}" ${so === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
   ${so === 'rare' || so === 'common' ? `<p class="rarlegend small">${RAR.slice(1).map((r, i) => `<span><span class="rar r${i + 1}">${r[0]}</span> ${i + 1} · ${esc(r[1])}</span>`).join('')}</p>` : ''}
   <div class="grid">${list.map(c => { const q = S.coll[c.id] || 0; return `<div class="tile ${q ? '' : 'miss'}" data-id="${c.id}">
@@ -441,7 +443,7 @@ function listingModal(l) {
   modal(`<div class="split"><div>${ph.length ? `<img class="cimg" id="galmain" src="${photoUrl(ph[0])}" alt="Photo du vendeur">
     ${ph.length > 1 ? `<div class="galstrip">${ph.map((x, i) => `<button type="button" data-gal="${esc(photoUrl(x))}" aria-label="Photo ${i + 1}"><img src="${photoUrl(x)}" alt=""></button>`).join('')}</div>` : ''}
     <p class="small mut">${ph.length} photo(s) du vendeur · <a href="${artUrl(c, true)}" target="_blank" rel="noopener">voir la carte officielle</a></p>` : img(c, true)}</div>
-  <div><p class="mut small">${flag(c.lang)} ${LANGS[c.lang]} · ${esc(setName(S.sets.find(x => x.id === c.set_id)))} · ${c.local_id} · ${esc(c.rarity || '')}</p><h2 style="margin:4px 0 12px">${esc(nm(c))}</h2>${jp(c)}
+  <div><p class="mut small">${flag(c.lang)} ${LANGS[c.lang]} · ${esc(setName(S.sets.find(x => x.id === c.set_id)))} · ${c.local_id}${c.rarity && c.rarity !== 'None' ? ' · ' + esc(c.rarity) : ''}</p><h2 style="margin:4px 0 12px">${esc(nm(c))}</h2>${jp(c)}
   <dl class="kv">${l.auc ? '' : `<dt>Prix</dt><dd>${l.price ? eur(l.price) : 'Échange uniquement'}</dd>`}<dt>Cote Cardmarket</dt><dd><button type="button" class="cote" data-cote="${c.id}">${eur(c.price_eur)}${trend(c)} 📈</button>${c.price_updated ? ` <span class="small mut">du ${new Date(c.price_updated).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}</span>` : ''}<div class="spark" data-spark="${esc(c.tcg_id || '')}"></div></dd><dt>État</dt><dd><span class="pill p-${l.condition}">${l.condition}</span> ${COND[l.condition][0]}</dd><dt>Échange</dt><dd>${l.trade_ok ? 'accepté' : 'non'}</dd><dt>Vendeur</dt><dd>${who(l.user_id, s)} · ${stars(s)} · ${s.trades_done || 0} transaction(s)${s.verified ? ' · ✔ identité vérifiée' : ''}${s.passionne ? '<span class="badge-coll">🏅 Collectionneur passionné</span>' : ''} · ${esc(s.region || '')}</dd></dl>
   ${l.note ? `<p class="panel small" style="margin-top:12px">${esc(l.note)}</p>` : ''}
   ${l.auth_score != null ? `<div class="panel small" style="margin-top:10px">${authBadge(l)} <b>Contrôle visuel indicatif : ${l.auth_score >= 75 ? 'photos cohérentes avec la carte officielle' : l.auth_score >= 50 ? 'cohérence à vérifier' : 'incohérences relevées'}</b> — ${esc(l.auth_report?.meta?.verdict || '')} (fiabilité ${esc(l.auth_report?.meta?.confidence || '?')}). <span class="mut">Ce n'est pas une garantie d'authenticité ; tu pourras refaire le contrôle à la réception.</span></div>` : ''}
@@ -506,7 +508,7 @@ async function tradeForm(l) {
   ${gtip('protocole', 'Comment se passe un échange ? (1 min)')}
   <button class="btn" id="sendoffer">Envoyer l'offre</button><p class="err" id="oerr"></p></div>`;
   const calc = () => { const ids = [...$('#ofr').querySelectorAll('input[type=checkbox]:checked')], v = ids.reduce((a, i) => a + +i.dataset.v, 0) + (+$('#cash').value || 0), r = target ? v / target : 1;
-    $('#bi').style.width = Math.min(100, r * 100) + '%'; $('#bs').innerHTML = `Valeur proposée <b class="mono">${eur(v)}</b> pour ${eur(target)} · ${r >= .95 ? '<span class="dn">offre équilibrée</span>' : '<span class="up">risque de refus</span>'}`;
+    $('#bi').style.width = Math.min(100, r * 100) + '%'; $('#bs').innerHTML = `Valeur proposée <b class="mono">${eur(v)}</b> pour ${eur(target)} · ${r > 1.5 && v - target >= 3 ? `<span class="up">⚠️ tu donnes ${r >= 10 ? Math.round(r) + '×' : '+' + Math.round((r - 1) * 100) + ' %'} de la valeur : retire une carte ?</span>` : r >= .95 ? '<span class="dn">offre équilibrée</span>' : '<span class="up">risque de refus</span>'}`;
     return { ids: ids.map(i => i.value), cash: +$('#cash').value || 0 }; };
   $('#ofr').oninput = calc; calc();
   $('#sendoffer').onclick = async () => { const { ids, cash } = calc(); if (!ids.length && !cash) return $('#oerr').textContent = 'Ajoute au moins un double ou un montant.'; await sendOffer(l, cash, ids); };
@@ -515,13 +517,13 @@ async function sendOffer(l, cash, ids = [], ship_mode = 'manual') {
   if (needAccount()) return;
   const { error } = await sb.from('offers').insert({ listing_id: l.id, buyer_id: S.user.id, seller_id: S.user.id, cash, offered_listing_ids: ids, ship_mode });
   if (error) return toast(errMsg(error), true);
-  close(); toast('Offre envoyée ! Suis-la dans « Offres ».');
+  close(); S.otab = 'out'; toast('Offre envoyée ! Suis-la dans « Offres » › Envoyées.');
 }
 
 async function listForm(cardId) {
   if (needAccount()) return;
   const c = S.cards[cardId], code = Math.random().toString(36).slice(2, 7).toUpperCase(), need = (c.price_eur || 0) >= (S.st.photo_required_from || 50);
-  modal(`<div class="split"><div>${img(c, true)}</div><form class="form" id="lf"><h2 style="margin:0">Poser sur la table</h2><p class="mut small" style="margin:0">${esc(nm(c))} · ${c.local_id} · cote ${eur(c.price_eur)}</p>
+  modal(`<div class="split lsplit"><div class="lthumb">${img(c, true)}</div><form class="form" id="lf"><h2 style="margin:0">Poser sur la table</h2><p class="mut small" style="margin:0">${esc(nm(c))} · ${c.local_id} · cote ${eur(c.price_eur)}</p>
     <label class="f">État<select id="lc">${Object.entries(COND).map(([k, v]) => `<option value="${k}">${k} · ${v[0]} — ${v[1]}</option>`).join('')}</select></label>
     <div class="seg" id="lmode"><button type="button" data-lm="fix" aria-pressed="true">💶 Prix fixe</button><button type="button" data-lm="auc" aria-pressed="false">🔨 Enchère</button></div>
     <div class="row2" id="lfix"><label class="f">Prix de vente (€)<input type="number" id="lp" min="0.5" step="0.5" inputmode="decimal"></label><label class="ck" style="align-self:end"><input type="checkbox" id="lt" checked> J'accepte les échanges</label></div>
@@ -531,7 +533,7 @@ async function listForm(cardId) {
     <label class="f">Photos de TA carte avec le code (3 maximum : recto, verso, défaut)<input type="file" id="lph" accept="image/*" capture="environment" multiple ${need ? 'required' : ''}></label>
     <label class="f">Note (optionnel, 280 car.)<textarea id="ln" maxlength="280" placeholder="Ex : sortie de booster, sous sleeve depuis."></textarea></label>
     <p class="err" id="lerr"></p><button class="btn">Poser mon double</button></form></div>`);
-  const hint = () => { const k = COND[$('#lc').value][2], sug = c.price_eur ? Math.max(0.5, Math.round(c.price_eur * k * 2) / 2) : null; $('#lp').placeholder = sug ?? 'Prix'; $('#lhint').textContent = sug ? `Prix conseillé en ${$('#lc').value} : ${eur(sug)} (cote × ${k}). Laisse vide pour échange seul.` : 'Laisse vide pour échange seul.'; };
+  const hint = () => { const k = COND[$('#lc').value][2], sug = c.price_eur ? Math.max(0.5, Math.round(c.price_eur * k * 2) / 2) : null; $('#lp').placeholder = 'vide = échange seul'; $('#lhint').innerHTML = sug ? `Prix conseillé en ${$('#lc').value} : <b>${eur(sug)}</b> (cote × ${k}) <button type="button" class="btn sm ghost" id="lsug">Utiliser ce prix</button> · laisse vide pour échange seul.` : 'Laisse vide pour échange seul.'; const u = $('#lsug'); if (u) u.onclick = () => { $('#lp').value = sug; }; };
   $('#lc').onchange = hint; hint();
   let auc = false;
   $('#lmode').onclick = e => { const b = e.target.closest('[data-lm]'); if (!b) return; auc = b.dataset.lm === 'auc';
@@ -1200,8 +1202,8 @@ const nsTile = c => `<div class="nst"><span class="ns-img">${img(c)}${ownBadge(c
 async function nameSearch() {
   let lang = S.nsLang ?? S.lang, tm, seq = 0;
   modal(`<div class="form names"><h2 style="margin:0">🔎 Ajouter par nom</h2>
-  <p class="small mut" style="margin:0">Tape le début des noms, séparés par des virgules : <b>dracau, pika, bibi</b>. Touche <b>+1</b> pour ajouter, l'image pour l'agrandir.</p>
-  <input id="nsin" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="dracau, pika, bibi…" aria-label="Noms des cartes" value="${esc(S.nsq || '')}">
+  <p class="small mut" style="margin:0">Tape un nom (français ou anglais), avec ou sans numéro : <b>dracau</b>, <b>pikachu 025</b>, <b>136/189</b>. Plusieurs ? Sépare par des virgules. Touche <b>+1</b> pour ajouter, l'image pour l'agrandir.</p>
+  <input id="nsin" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="dracaufeu, pikachu 025…" aria-label="Noms des cartes" value="${esc(S.nsq || '')}">
   <div class="seg" id="nslang"><button type="button" data-nl="" aria-pressed="${!lang}">Toutes</button>${ALL_LANGS.map(l => `<button type="button" data-nl="${l}" aria-pressed="${lang === l}">${lcode(l)}</button>`).join('')}</div>
   <div id="nsres" role="status"></div></div>`);
   const inp = $('#nsin'), box = $('#nsres');
@@ -1212,7 +1214,7 @@ async function nameSearch() {
       if (!nsCache.has(k)) nsCache.set(k, sb.rpc('search_cards', { p_q: t, p_lang: lang || null }).then(r => (r.data || []).map(c => ({ ...c, set_name: setName(S.sets.find(x => x.id === c.set_id)) }))).catch(() => []));
       return nsCache.get(k); }));
     if (me !== seq || !box.isConnected) return; remember(res.flat());
-    box.innerHTML = terms.map((t, i) => `<section class="nsgrp"><h4>« ${esc(t)} » <span class="small mut">${res[i].length >= 40 ? '40+ cartes : précise le nom' : `${res[i].length} carte${res[i].length > 1 ? 's' : ''}`}</span></h4>
+    box.innerHTML = terms.map((t, i) => `<section class="nsgrp"><h4>« ${esc(t)} » <span class="small mut">${res[i].length >= 60 ? '60+ cartes : ajoute le numéro pour préciser' : `${res[i].length} carte${res[i].length > 1 ? 's' : ''}`}</span></h4>
       ${res[i].length ? `<div class="nsgrid">${res[i].map(nsTile).join('')}</div>` : '<p class="small mut">Aucune carte : vérifie l\'orthographe ou la langue.</p>'}</section>`).join('');
   };
   inp.oninput = () => { clearTimeout(tm); tm = setTimeout(run, 350); };
@@ -1426,12 +1428,12 @@ function offerCard(o, X) {
   return `<div class="panel offer"><div>${img(c)}</div><div>
     <h3>${flag(c.lang)} ${esc(nm(c))} <span class="pill p-${o.listing.condition}">${o.listing.condition}</span></h3>
     <p class="small" style="margin:4px 0">${seller ? `<b>${esc(other)}</b> te propose` : `Tu proposes à <b>${esc(other)}</b>`} : ${gives}${o.fee ? ` <span class="mut">· protection acheteur ${eur(o.fee)}</span>` : ''}</p>
-    ${labels[o.status] ? `<p class="small"><span class="pill p-PL">${o.status}</span> ${labels[o.status]}</p>` : `<div class="track">${STEPS.map((s, i) => `<span class="${i < st ? 'done' : i === st ? 'now' : ''}">${s}</span>`).join('')}</div>`}
+    ${labels[o.status] ? `<p class="small"><span class="pill p-PL">${labels[o.status].split(' :')[0]}</span>${o.status === 'disputed' ? ' ' + labels[o.status].split(' : ')[1] : ''}</p>` : `<div class="track">${STEPS.map((s, i) => `<span class="${i < st ? 'done' : i === st ? 'now' : ''}">${s}</span>`).join('')}</div>`}
     ${o.seller_tracking ? `<p class="small mut">Suivi vendeur : <span class="mono">${esc(o.seller_tracking)}</span></p>` : ''}${o.buyer_tracking ? `<p class="small mut">Suivi acheteur : <span class="mono">${esc(o.buyer_tracking)}</span></p>` : ''}
     ${o.status === 'paid' && ((seller && !o.seller_received) || (!seller && needB)) ? `<div class="shipbox" data-shipo="${o.id}" data-shipped="${(seller ? o.seller_shipped : o.buyer_shipped) ? 1 : 0}"></div>` : ''}
     ${GT[o.status] ? gtip(...GT[o.status]) : ''}<div class="acts">${A.join('')}</div>
     ${o.status === 'completed' && !S.reviewed?.has(o.id) ? `<form class="chatf" data-review="${o.id}" data-target="${seller ? o.buyer_id : o.seller_id}" style="margin-top:10px"><select aria-label="Note" style="width:auto">${[5, 4, 3, 2, 1].map(n => `<option value="${n}">${'★'.repeat(n)}</option>`).join('')}</select><input placeholder="Avis sur ${esc(other)} (optionnel)" maxlength="300"><button class="btn sm">Noter</button></form>` : ''}
-    <div class="chat"><div class="msgs" id="m-${o.id}"></div><form class="chatf" data-chat="${o.id}"><input placeholder="Message (pas de coordonnées)" maxlength="500" aria-label="Message"><button class="btn sm">Envoyer</button></form><p class="err" id="e-${o.id}"></p></div>
+    <div class="chat"><div class="msgs" id="m-${o.id}"></div>${['declined', 'cancelled'].includes(o.status) ? '' : `<form class="chatf" data-chat="${o.id}"><input placeholder="Message (pas de coordonnées)" maxlength="500" aria-label="Message"><button class="btn sm">Envoyer</button></form>`}<p class="err" id="e-${o.id}"></p></div>
   </div></div>`;
 }
 async function loadChat(id) {
@@ -2158,7 +2160,7 @@ document.addEventListener('click', async e => {
   const d = t.dataset;
   if (d.set) { S.set = d.set; classeur(); }
   else if (d.f) { S.filter = d.f; classeur(); }
-  else if (d.tog) { if (!S.coll[d.tog]) { await setQty(d.tog, 1); Game.track('add'); await classeur(); checkUnlock(); } else if (S.coll[d.tog] > 1) listForm(d.tog); }
+  else if (d.tog) { if (!S.coll[d.tog]) { await setQty(d.tog, 1); Game.track('add'); await classeur(); checkUnlock(); } else if (S.coll[d.tog] > 1) listForm(d.tog); else cardInfoModal(S.cards[d.tog]); }
   else if (d.iq) { await setQty(d.iq, (S.coll[d.iq] || 0) + 1); Game.track('add'); await classeur(); checkUnlock(); }
   else if (d.dq) { await setQty(d.dq, (S.coll[d.dq] || 0) - 1); classeur(); }
   else if (d.put) listForm(d.put);

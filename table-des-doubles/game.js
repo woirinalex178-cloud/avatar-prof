@@ -101,7 +101,7 @@ const T = (id, ic, name, desc, tier, test, prog, riddle) => ({ id, ic, name, des
 const P = (cur, max) => [Math.min(cur, max), max];
 export const BADGES = {
   'Collection': [
-    T('c1', '🃏', 'Première carte', 'Ajoute ta première carte.', 1, s => s.uniq >= 1, s => P(s.uniq, 1)),
+    T('c1', '🃏', 'Première carte', 'Ajoute ta première carte.', 1, s => s.uniq + s.pending >= 1, s => P(s.uniq + s.pending, 1)),
     T('c50', '📚', 'Classeur entamé', '50 cartes différentes.', 1, s => s.uniq >= 50, s => P(s.uniq, 50)),
     T('c250', '🗃️', 'Collectionneur', '250 cartes différentes.', 2, s => s.uniq >= 250, s => P(s.uniq, 250)),
     T('c1000', '🏛️', 'Conservateur', '1 000 cartes différentes.', 3, s => s.uniq >= 1000, s => P(s.uniq, 1000)),

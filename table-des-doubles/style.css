@@ -675,3 +675,9 @@ html{overflow-x:clip}
 @media (pointer:coarse){.btn.sm,.seg button,.chip,footer a{min-height:44px}.qty button,.tile .q button{min-width:40px;min-height:40px}}
 @media (max-width:640px){.lsplit .lthumb{max-width:120px;margin:0 auto}}
 input[type=file]{max-width:100%;font-size:13px}
+.dashc{padding:12px 14px}
+.dashc .sumline{margin:8px 0 0;font-size:14px}
+.dashc .more{margin-top:6px}
+.dashc .more>summary{cursor:pointer;color:var(--gold);font-size:13px;min-height:36px;display:flex;align-items:center}
+.dashc .more .dash{margin-top:8px}
+.dashc .pickers{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px}.dashc .pickers .f{font-size:12px;margin:0}

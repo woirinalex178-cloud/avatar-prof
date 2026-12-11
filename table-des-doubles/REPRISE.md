@@ -289,3 +289,4 @@ appelé par un autre.
 - Cotes KO / ZH : reprise de la même carte japonaise (`price_basis='equiv'`, `price_src='equiv-ja'`), cron quotidien `equiv-apply` (6:10). ZH-CN : seules 828 cartes ont un équivalent JA.
 - Environnement cloud « avatar-prof » créé (réseau : site, Supabase, tcgdex, CDN visuels) pour les tests navigateur.
 - v59 : frais acheteur minimum `settings.buyer_min` (0,99 €) et montant minimum `settings.min_cash` (1 €), appliqués dans `offers_before_insert` et affichés dans l'appli. Stripe (cartes EEE standard) : 1,5 % + 0,25 € ; premium/pro plus cher ; Connect : frais par compte actif et par virement à vérifier sur la page Connect FR.
+- v60 : nouveaux tarifs (acheteur 0,70 € + 4 %, min 0,99 € ; échange 0,99 € par membre, CGV mises à jour) ; catalogue compact (sélecteurs côte à côte, ligne résumé, stats repliées dans `<details>` mémorisé `dash_open`).

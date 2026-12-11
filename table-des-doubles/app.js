@@ -233,7 +233,7 @@ async function home() {
   </section>
   <section class="panel manifeste"><h2>Un espace réservé aux passionnés</h2><ul>
     <li><b>🃏 Pas de revendeurs pros ni de spéculateurs.</b> Ici, des passionnés qui complètent leurs classeurs : on ne pose que ses doubles (30 annonces max).</li>
-    <li><b>⇄ L'échange d'abord.</b> Carte contre carte, gratuit pendant la bêta (puis 0,99 €). 3 échanges offerts à l'inscription, +1 par ami parrainé.</li>
+    <li><b>⇄ L'échange d'abord.</b> Carte contre carte : 0,99 € par membre. 3 échanges offerts à l'inscription, +1 par ami parrainé.</li>
     <li><b>0 % vendeur, zéro pub.</b> Tes données ne sont jamais vendues.</li>
     <li><b>▦ Chaque membre a un classeur.</b> On voit qui collectionne vraiment.</li>
   </ul></section>
@@ -370,12 +370,14 @@ async function catalogClasseur() {
   else if (so === 'qty') list.sort((a, b) => (S.coll[b.id] || 0) - (S.coll[a.id] || 0));
   view.innerHTML = `
   ${suspBanner()}
-  ${S.profile ? '' : `<div class="banner"><span>Mode invité : ton classeur est enregistré sur cet appareil. Crée ton compte pour le sauvegarder et échanger.</span><a class="btn sm" href="#/compte">Créer mon compte</a></div>`}
-  <div class="felt">
+  ${S.profile ? '' : `<div class="banner"><span>Mode invité : classeur gardé sur ce téléphone.</span><a class="btn sm" href="#/compte">Créer mon compte</a></div>`}
+  <div class="felt dashc">
+    ${setPicker()}
+    <p class="sumline"><b class="mono">${p.pct}%</b> · ${p.main}/${p.set?.total ?? '?'} · <b>${eur(p.value)}</b> · ${p.doubles} double(s) · 🎯 ${dl.done ? 'défi ✔' : `défi ${dl.cur}/${dl.n}`}</p>
+    <details class="more"${(() => { try { return localStorage.getItem('dash_open') === '1' ? ' open' : ''; } catch { return ''; } })()} ontoggle="try{localStorage.setItem('dash_open',this.open?'1':'0')}catch{}"><summary>Statistiques, défis et trophées</summary>
     <div class="dash">
       <div class="ring" style="--p:${p.pct}"><span>${p.pct}%<small>${p.main}/${p.set?.total ?? '?'}</small></span></div>
       <div>
-        ${setPicker()}
         <p class="small mut" style="margin:6px 0 0">${flag(S.lang)} ${esc(p.set?.serie_name || '')} · ${esc(setName(p.set))} · ${p.set?.released ? new Date(p.set.released).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : ''}</p>
         <div class="kpis" style="margin-top:12px"><div><b>${eur(p.value)}</b><span>valeur de ce set</span></div><div><b>${p.owned}</b><span>cartes différentes</span></div><div><b>${p.doubles}</b><span>doubles</span></div><div><b>Niv. ${t.lvl}</b><span>${esc(t.title)} · ${t.xp} XP</span></div><div><b>🔥 ${st.streak}</b><span>jour(s) de suite</span></div></div>
         <div class="xp"><i style="width:${t.pct}%"></i></div>
@@ -385,6 +387,7 @@ async function catalogClasseur() {
         <div class="badges">${t.got.slice(-5).reverse().map(b => `<span class="bdg on">${b.ic} ${esc(b.name)}</span>`).join('')}<a class="bdg" href="#/trophees">🏆 ${t.got.length}/${t.total} trophées →</a></div>
       </div>
     </div>
+    </details>
   </div>
   <div class="bar" style="margin-top:18px"><div class="seg" id="flt">${[['all', 'Toutes'], ['own', 'Possédées'], ['miss', 'Manquantes'], ['dbl', 'Doubles']].map(([k, n]) => `<button data-f="${k}" aria-pressed="${S.filter === k}">${n}</button>`).join('')}</div>
   <button class="btn sm" data-scan>📷 Scanner</button><button class="btn sm" data-scan="burst">⚡ Rafale</button><button class="btn sm ghost" data-names>🔎 Chercher</button><button class="btn sm ghost" data-express>⌨️ Saisie express</button><button class="btn sm ghost" data-csv>⬆️ Importer / exporter</button><a class="btn sm ghost" href="#/souhaits">⭐ Mes souhaits${S.wish.size ? ' (' + S.wish.size + ')' : ''}</a></div>
@@ -504,7 +507,7 @@ async function tradeForm(l) {
   ${mine?.length ? `<p class="small mut">Choisis parmi tes doubles posés sur la table :</p><div class="pick">${mine.map(m => `<label><input type="checkbox" value="${m.id}" data-v="${m.price || m.card.price_eur || 0}"><div>${img(m.card)}<small>${esc(nm(m.card))} · ${m.condition}</small></div></label>`).join('')}</div>` : `<p class="small mut">Tu n'as pas encore de double sur la table. <a href="#/classeur">Pose-en depuis ton classeur</a>, ou propose uniquement de l'argent.</p>`}
   <label class="f">Complément en € <input type="number" id="cash" min="0" step="1" value="0" inputmode="numeric"></label>
   <div class="bal"><i id="bi"></i></div><p class="small" id="bs"></p>
-  <p class="small mut">Échange carte contre carte : gratuit pendant la bêta. Si tu ajoutes de l'argent, la protection acheteur s'applique sur ce montant.</p>
+  <p class="small mut">Échange carte contre carte : ${eur(S.st.trade_fee ?? 0.99)} par membre (tes échanges offerts passent en premier). Si tu ajoutes de l'argent, la protection acheteur s'applique sur ce montant.</p>
   ${gtip('protocole', 'Comment se passe un échange ? (1 min)')}
   <button class="btn" id="sendoffer">Envoyer l'offre</button><p class="err" id="oerr"></p></div>`;
   const calc = () => { const ids = [...$('#ofr').querySelectorAll('input[type=checkbox]:checked')], v = ids.reduce((a, i) => a + +i.dataset.v, 0) + (+$('#cash').value || 0), r = target ? v / target : 1;

@@ -58,8 +58,22 @@ async function worker() {
   }
 }
 await Promise.all(Array.from({ length: 8 }, worker));
-const K = keys.filter((_, i) => ok[i]), V = vecs.filter((_, i) => ok[i]), D = V[0].length;
+let K = keys.filter((_, i) => ok[i]), V = vecs.filter((_, i) => ok[i]); const D = V[0].length;
 log('empreintes', K.length, 'dim', D);
+
+// 2b) même dessin sous plusieurs clés (série japonaise ≈ série anglaise, rééditions) : on les regroupe en « a|b|c »
+//     sinon le moteur hésite entre deux copies du même dessin. Un seul vecteur par groupe (celui de la meilleure image).
+const SAME = 0.95, GMAX = 4, n0 = K.length, par = Int32Array.from({ length: n0 }, (_, i) => i), size = new Int32Array(n0).fill(1);
+const find = x => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
+const pairs = [];
+for (let i = 0; i < n0; i++) { const a = V[i]; for (let j = i + 1; j < n0; j++) { const b = V[j]; let d = 0; for (let k = 0; k < D; k++) d += a[k] * b[k]; if (d >= SAME) pairs.push([d, i, j]); } if (i % 5000 === 0) log('doublons', i, '/', n0, pairs.length); }
+pairs.sort((x, y) => y[0] - x[0]);
+for (const [, i, j] of pairs) { const a = find(i), b = find(j); if (a === b || size[a] + size[b] > GMAX) continue; const [r, o] = best.get(K[a]).p <= best.get(K[b]).p ? [a, b] : [b, a]; par[o] = r; size[r] += size[o]; }
+const groups = new Map(); for (let i = 0; i < n0; i++) { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); }
+const roots = [...groups.keys()].sort((a, b) => K[a] < K[b] ? -1 : 1), gOf = new Int32Array(n0);
+roots.forEach((r, g) => groups.get(r).forEach(i => gOf[i] = g));
+const ORIG = K; K = roots.map(r => [r, ...groups.get(r).filter(i => i !== r)].map(i => ORIG[i]).join('|')); V = roots.map(r => V[r]);
+log('groupes', K.length, 'fusions', n0 - K.length);
 
 // 3) ACP : 384 -> 128 dimensions (index 3x plus léger), puis quantification int8
 const mean = new Float64Array(D); for (const v of V) for (let j = 0; j < D; j++) mean[j] += v[j] / V.length;
@@ -80,9 +94,9 @@ log('index écrit', (Q.length / 1e6).toFixed(1), 'Mo');
 
 // 4) contrôle qualité : fausses « photos » (cadrage décalé, rotation, lumière, flou, fond) -> la bonne carte sort-elle 1re ?
 const search = q => { const p = project(q), s = new Float32Array(K.length); for (let i = 0; i < K.length; i++) { let d = 0; for (let k = 0; k < DIM; k++) d += p[k] * Q[i * DIM + k]; s[i] = d / 127; } return s; };
-const rnd = (a, b) => a + Math.random() * (b - a), N = Math.min(300, K.length), res = [];
+const rnd = (a, b) => a + Math.random() * (b - a), N = Math.min(300, n0), res = [];
 for (let t = 0; t < N; t++) {
-  const i = Math.floor(Math.random() * K.length), b = best.get(K[i]), buf = await getBuf(b.high) || await getBuf(b.low); if (!buf) continue;
+  const o = Math.floor(Math.random() * n0), i = gOf[o], b = best.get(ORIG[o]), buf = await getBuf(b.high) || await getBuf(b.low); if (!buf) continue;
   const m = await sharp(buf).metadata(), pad = Math.round(m.width * rnd(0, .06));
   let ph = await sharp(buf).rotate(rnd(-5, 5), { background: { r: 60, g: 45, b: 35 } }).extend({ top: pad, bottom: pad, left: pad, right: pad, background: { r: 60, g: 45, b: 35 } })
     .modulate({ brightness: rnd(.7, 1.25), saturation: rnd(.75, 1.2) }).blur(rnd(.3, 1.6)).jpeg({ quality: 70 }).toBuffer();
@@ -90,7 +104,7 @@ for (let t = 0; t < N; t++) {
   ph = await sharp(ph).extract({ left: cut, top: cut, width: pm.width - 2 * cut, height: pm.height - 2 * cut }).toBuffer(); // le cadre de l'appli rogne un peu
   const s = search(await embed(await artFromBuffer(ph)));
   const top = [...s.keys()].sort((a, c) => s[c] - s[a]).slice(0, 5), rank = top.indexOf(i);
-  res.push({ key: K[i], rank, s1: +s[top[0]].toFixed(3), s2: +s[top[1]].toFixed(3), right: +s[i].toFixed(3) });
+  res.push({ key: ORIG[o], rank, s1: +s[top[0]].toFixed(3), s2: +s[top[1]].toFixed(3), right: +s[i].toFixed(3) });
 }
 const top1 = res.filter(r => r.rank === 0).length, top5 = res.filter(r => r.rank >= 0).length;
 const q = (arr, p) => arr.length ? arr.sort((a, b) => a - b)[Math.floor(p * (arr.length - 1))] : null;

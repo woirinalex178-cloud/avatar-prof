@@ -614,15 +614,18 @@ async function identify(cv, budget = SCAN_BUDGET) {
   try { vis = await race(recognize(cv, 8), Math.max(6000, left()), 'moteur local trop lent'); }
   catch (e) { console.warn('reco visuelle indisponible', e); }
   if (vis?.length && vis[0].score >= .45) {
-    const ids = vis.flatMap(v => ALL_LANGS.map(l => `${l}:${v.key}`));
+    vis.forEach(v => v.keys = v.key.split('|')); // un même dessin peut couvrir plusieurs séries (« a|b »)
+    const ids = vis.flatMap(v => v.keys.flatMap(k => ALL_LANGS.map(l => `${l}:${k}`)));
     const { data } = await sb.from('cards').select('id,name,name_fr,lang,local_id,image,image_url,price_eur,set_id,set:sets(name,name_fr)').in('id', ids);
     // l'édition japonaise partage souvent l'illustration : sauf si tu collectionnes en japonais, elle passe après
-    const jaOnly = k => (data || []).some(c => c.id.endsWith(':' + k)) && (data || []).filter(c => c.id.endsWith(':' + k)).every(c => c.lang === 'ja');
-    if (S.lang !== 'ja') { vis.forEach(v => { v.ja = jaOnly(v.key); v.adj = v.score - (v.ja ? .03 : 0); }); vis.sort((a, b) => b.adj - a.adj); }
+    const keyOf = c => c.id.replace(/^[a-z]{2}(?:-[a-z]{2})?:/, '');
+    const jaOnly = ks => { const cs = (data || []).filter(c => ks.includes(keyOf(c))); return cs.length > 0 && cs.every(c => c.lang === 'ja'); };
+    if (S.lang !== 'ja') { vis.forEach(v => { v.ja = jaOnly(v.keys); v.adj = v.score - (v.ja ? .03 : 0); }); vis.sort((a, b) => b.adj - a.adj); }
     const list = [];
     for (const v of vis) { // par illustration : la langue de l'utilisateur d'abord, puis anglais, puis les autres
-      const vs = (data || []).filter(c => c.id.replace(/^[a-z]{2}(?:-[a-z]{2})?:/, '') === v.key).sort((a, b) => (a.lang === S.lang ? -2 : a.lang === 'en' ? -1 : 0) - (b.lang === S.lang ? -2 : b.lang === 'en' ? -1 : 0));
-      vs.forEach((c, i) => list.push({ ...c, set_name: c.set?.name_fr || c.set?.name || '', art: v.key, sim: v.score, alt: i > 0 }));
+      const rk = c => (c.lang === S.lang ? 0 : c.lang === 'en' ? 1 : 2) * 10 + v.keys.indexOf(keyOf(c));
+      const vs = (data || []).filter(c => v.keys.includes(keyOf(c))).sort((a, b) => rk(a) - rk(b));
+      vs.forEach((c, i) => list.push({ ...c, set_name: c.set?.name_fr || c.set?.name || '', art: keyOf(c), sim: v.score, alt: i > 0 }));
     }
     if (list.length) {
       const main = list.filter(c => !c.alt), rival = vis.slice(1).find(v => !(v.ja && !vis[0].ja)), sure = vis[0].score >= .6 && (!rival || vis[0].score - rival.score >= .04);

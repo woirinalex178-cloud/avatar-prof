@@ -1130,31 +1130,41 @@ async function langVersions(c) {
 }
 // Carte sans visuel : le membre désigne, parmi les propositions, l'image qui va avec.
 // Le choix est enregistré pour tout le monde (et pour les autres langues de la même illustration).
-async function artPicker(c, list, mount) {
-  const host = mount || $('#scr'); if (!host) return;
+// même Pokémon / même carte (pour ne pas proposer l'image d'une autre carte reconnue plus tôt)
+const sameCard = (a, b) => !!a && !!b && ((a.name_fr && a.name_fr === b.name_fr) || a.name === b.name || artKey(a.id) === artKey(b.id));
+// Carte sans image : on montre celle de la version reconnue (même dessin) avec UN bouton « c'est le même dessin ».
+async function artPicker(c, list, mount, origin) {
+  const host = mount || $('#scr'); if (!host || artUrl(c)) return;
+  $('#artpick', host)?.remove();
   const box = document.createElement('div'); box.className = 'artpick panel'; box.id = 'artpick';
-  box.innerHTML = '<p class="small mut" style="margin:0">🖼️ Pas encore de visuel : je cherche le même dessin dans les autres versions…</p>';
+  box.innerHTML = '<p class="small mut" style="margin:0">🖼️ Pas encore d\'image pour cette version : je cherche le même dessin…</p>';
   host.appendChild(box);
-  // même carte dans les autres langues d'abord, puis le même Pokémon dans les autres séries
-  const [langs, byName] = await Promise.all([langVersions(c).catch(() => []),
+  const [ref, langs, byName] = await Promise.all([
+    origin && artUrl(origin) && origin.id !== c.id && (sameCard(origin, c) || !c.name_fr) ? origin : cardRef(c).then(r => r?.img || null, () => null),
+    langVersions(c).catch(() => []),
     sb.rpc('search_cards', { p_q: (c.name_fr || c.name || '').slice(0, 40), p_lang: null }).then(r => r.data || [], () => [])]);
   remember(byName);
-  const seen = new Set(), opts = [...langs, ...(list || []), ...byName, ...Object.values(S.cards).filter(x => x.name === c.name || (c.name_fr && x.name_fr === c.name_fr))]
-    .filter(x => x.id !== c.id && artUrl(x) && !seen.has(artUrl(x)) && seen.add(artUrl(x))).slice(0, 18);
+  const seen = new Set(ref ? [artUrl(ref)] : []), opts = [...langs, ...(list || []), ...byName]
+    .filter(x => x.id !== c.id && artUrl(x) && (!c.name_fr || sameCard(x, c)) && !seen.has(artUrl(x)) && seen.add(artUrl(x))).slice(0, 18);
   if (!box.isConnected) return;
-  box.innerHTML = opts.length
-    ? `<p class="small" style="margin:0 0 6px"><b>🖼️ Cette carte n'a pas encore de visuel.</b> Si l'une de ces versions a <b>le même dessin</b> (autre langue, autre édition), touche-la : son image sera utilisée pour toute la communauté.</p>
-       <div class="artopts">${opts.map(x => `<button type="button" data-artfrom="${esc(x.id)}" title="${esc(nm(x))} · ${esc(x.set_name || '')} · ${esc(x.local_id)}"><img src="${artUrl(x)}" alt="" loading="lazy"><small>${flag(x.lang)} ${esc(x.local_id)}${x.set_name ? '<br>' + esc(String(x.set_name).slice(0, 18)) : ''}</small></button>`).join('')}</div>`
-    : `<p class="small mut" style="margin:0">🖼️ Pas encore de visuel pour cette carte, et aucune autre version avec image trouvée.</p>`;
+  const grid = opts.length ? `<div class="artopts">${opts.map(x => `<button type="button" data-artfrom="${esc(x.id)}" data-ask="1"><img src="${artUrl(x)}" alt="" loading="lazy"><small>${flag(x.lang)} ${esc(x.local_id)}${x.set_name ? '<br>' + esc(String(x.set_name).slice(0, 18)) : ''}</small></button>`).join('')}</div>` : '';
+  box.innerHTML = ref
+    ? `<p class="small" style="margin:0 0 8px">🖼️ <b>Pas encore d'image pour la version ${lcode(c.lang)}.</b> L'image affichée est celle de la version ${lcode(ref.lang)}${ref.set_name ? ' (' + esc(ref.set_name) + ')' : ''}.</p>
+       <button type="button" class="btn" data-artfrom="${esc(ref.id)}">✔ Même dessin : utiliser cette image</button>
+       ${grid ? `<details style="margin-top:8px"><summary class="small">Non, choisir une autre image (${opts.length})</summary>${grid}</details>` : ''}`
+    : grid ? `<p class="small" style="margin:0 0 6px">🖼️ <b>Pas encore d'image pour cette carte.</b> Touche la version qui a <b>le même dessin</b> :</p>${grid}`
+    : `<p class="small mut" style="margin:0">🖼️ Pas encore d'image pour cette carte, et aucune autre version avec image.</p>`;
+  if (ref && !mount) { const im = $('#scr .sr-img'); if (im && !im.querySelector('img')) im.innerHTML = `<img class="cimg" src="${artUrl(ref, true)}" alt="">`; }
   box.onclick = async e => {
     const b = e.target.closest('[data-artfrom]'); if (!b) return; e.stopPropagation();
-    if (!S.user) return toast('Connecte-toi pour associer un visuel.', true);
-    const x = opts.find(o => o.id === b.dataset.artfrom);
-    if (!confirm(`Utiliser l'image de « ${x ? nm(x) + ' · ' + x.local_id : ''} » pour « ${nm(c)} » n° ${c.local_id} ?\n\nVérifie que c'est bien le même dessin : il sera visible par tous.`)) return;
-    const { data, error } = await sb.rpc('art_confirm', { p_card: c.id, p_from: b.dataset.artfrom });
-    if (error) return toast(error.message, true);
+    if (!S.user) return toast('Connecte-toi pour associer une image.', true);
+    const x = b.dataset.artfrom === ref?.id ? ref : opts.find(o => o.id === b.dataset.artfrom);
+    if (b.dataset.ask && !confirm(`Utiliser l'image de « ${nm(x)} · ${x.local_id} » pour « ${nm(c)} » n° ${c.local_id} ?\n\nVérifie que c'est bien le même dessin : elle sera visible par tous.`)) return;
+    b.disabled = true;
+    const { data, error } = await sb.rpc('art_confirm', { p_card: c.id, p_from: x.id });
+    if (error) { b.disabled = false; return toast(error.message, true); }
     c.image_url = artUrl(x, true); remember([c]);
-    toast(data > 1 ? `Merci ! Visuel ajouté à ${data} versions de cette carte.` : 'Merci ! Visuel ajouté.');
+    toast(data > 1 ? `Merci ! Image ajoutée à ${data} versions de cette carte.` : 'Merci ! Image ajoutée.');
     if (mount) { box.remove(); const a = mount.closest('.cardinfo')?.querySelector('.cardinfo-art'); if (a) a.innerHTML = img(c, true); } else showScan(c);
   };
 }
@@ -1171,9 +1181,12 @@ function showScan(c) {
     </div><div class="sr-acts"><p class="small" style="margin:0"><b>C'est bien elle ?</b></p>${add ? bAdd + bAuth : bAuth + bAdd}${askAI(scanState.how)}${aiTake(scanState.how, c)}
     <p class="small" style="margin:6px 0 0">${wishStar(c.id)} ${S.wish.has(c.id) ? 'Dans ta liste de souhaits' : 'La chercher : ajouter à mes souhaits'}</p></div></div>
     ${others.length ? `<details class="small"><summary>Pas la bonne ? (${others.length} autres)</summary><div class="alts">${others.map(x => `<button type="button" data-tw="${x.id}">${img(x)}<small>${flag(x.lang)} ${esc(nm(x))}<br>${esc(x.set_name)} · ${esc(x.local_id)}</small></button>`).join('')}</div></details>` : ''}`;
-  if (!artUrl(c)) artPicker(c, list);
-  if (!c.image) cardRef(c).then(r => {
+  if (artUrl(c) && !sameCard(scanState.origin, c)) scanState.origin = c;
+  else if (!artUrl(c) && scanState.origin && c.name_fr && !sameCard(scanState.origin, c)) scanState.origin = null;
+  if (!artUrl(c)) artPicker(c, list, null, scanState.origin);
+  if (!artUrl(c)) cardRef(c).then(r => {
     const b = $('#scr .sr-img'); if (!b || scanState.shown !== c) return;
+    if (!artUrl(c) && scanState.origin && scanState.origin.id !== c.id) r = { ...r, img: scanState.origin };
     b.innerHTML = r?.img
       ? `<img class="cimg" src="${artUrl(r.img, true)}" alt="${esc(nm(c))}"><p class="small mut" style="margin:4px 0 0">Visuel de la version ${lcode(r.img.lang)} : la base communautaire n'a pas encore l'image de cette version.</p>`
       : `<div class="ph"><span>${esc(nm(c))}</span></div><p class="small mut" style="margin:4px 0 0">Visuel non disponible dans la base (fréquent pour les éditions japonaises).</p>`;

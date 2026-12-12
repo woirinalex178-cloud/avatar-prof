@@ -14,7 +14,11 @@ export function loadRecog(onProgress) {
       fetch('/idx/pca.bin').then(r => r.arrayBuffer())
     ]);
     tf.env.allowLocalModels = false;
+    // plusieurs cœurs du téléphone quand la page est « isolée » (en-têtes COOP/COEP), sinon un seul
+    try { tf.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1; } catch { }
     const ext = await tf.pipeline('image-feature-extraction', meta.model, { dtype: meta.dtype, device: 'wasm', progress_callback: onProgress });
+    // tour de chauffe : le tout premier calcul est le plus lent, on le fait pendant que l'utilisateur cadre
+    try { const S = meta.side; await ext(new tf.RawImage(new Uint8ClampedArray(S * S * 3), S, S, 3)); } catch { }
     return { ext, RawImage: tf.RawImage, meta, Q: new Int8Array(vec), P: new Float32Array(pca) };
   })().catch(e => { ready = null; throw e; });
   return ready;

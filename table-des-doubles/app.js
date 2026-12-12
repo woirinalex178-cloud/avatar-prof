@@ -1130,25 +1130,32 @@ async function langVersions(c) {
 }
 // Carte sans visuel : le membre désigne, parmi les propositions, l'image qui va avec.
 // Le choix est enregistré pour tout le monde (et pour les autres langues de la même illustration).
-function artPicker(c, list) {
-  const seen = new Set(), opts = [...(list || []), ...Object.values(S.cards).filter(x => x.name === c.name || (c.name_fr && x.name_fr === c.name_fr))]
-    .filter(x => x.id !== c.id && artUrl(x) && !seen.has(artUrl(x)) && seen.add(artUrl(x))).slice(0, 12);
+async function artPicker(c, list, mount) {
+  const host = mount || $('#scr'); if (!host) return;
   const box = document.createElement('div'); box.className = 'artpick panel'; box.id = 'artpick';
+  box.innerHTML = '<p class="small mut" style="margin:0">🖼️ Pas encore de visuel : je cherche le même dessin dans les autres versions…</p>';
+  host.appendChild(box);
+  // même carte dans les autres langues d'abord, puis le même Pokémon dans les autres séries
+  const [langs, byName] = await Promise.all([langVersions(c).catch(() => []),
+    sb.rpc('search_cards', { p_q: (c.name_fr || c.name || '').slice(0, 40), p_lang: null }).then(r => r.data || [], () => [])]);
+  remember(byName);
+  const seen = new Set(), opts = [...langs, ...(list || []), ...byName, ...Object.values(S.cards).filter(x => x.name === c.name || (c.name_fr && x.name_fr === c.name_fr))]
+    .filter(x => x.id !== c.id && artUrl(x) && !seen.has(artUrl(x)) && seen.add(artUrl(x))).slice(0, 18);
+  if (!box.isConnected) return;
   box.innerHTML = opts.length
-    ? `<p class="small" style="margin:0 0 6px"><b>🖼️ Cette carte n'a pas encore de visuel.</b> Si l'un de ceux-ci est le bon dessin, touche-le : il sera ajouté pour toute la communauté.</p>
-       <div class="artopts">${opts.map(x => `<button type="button" data-artfrom="${esc(x.id)}" title="${esc(nm(x))} · ${esc(x.set_name || '')} · ${esc(x.local_id)}"><img src="${artUrl(x)}" alt="" loading="lazy"><small>${flag(x.lang)} ${esc(x.local_id)}</small></button>`).join('')}</div>`
-    : `<p class="small mut" style="margin:0">🖼️ Pas encore de visuel pour cette carte, et aucun dessin proche dans les propositions.</p>`;
-  $('#scr')?.appendChild(box);
+    ? `<p class="small" style="margin:0 0 6px"><b>🖼️ Cette carte n'a pas encore de visuel.</b> Si l'une de ces versions a <b>le même dessin</b> (autre langue, autre édition), touche-la : son image sera utilisée pour toute la communauté.</p>
+       <div class="artopts">${opts.map(x => `<button type="button" data-artfrom="${esc(x.id)}" title="${esc(nm(x))} · ${esc(x.set_name || '')} · ${esc(x.local_id)}"><img src="${artUrl(x)}" alt="" loading="lazy"><small>${flag(x.lang)} ${esc(x.local_id)}${x.set_name ? '<br>' + esc(String(x.set_name).slice(0, 18)) : ''}</small></button>`).join('')}</div>`
+    : `<p class="small mut" style="margin:0">🖼️ Pas encore de visuel pour cette carte, et aucune autre version avec image trouvée.</p>`;
   box.onclick = async e => {
     const b = e.target.closest('[data-artfrom]'); if (!b) return; e.stopPropagation();
     if (!S.user) return toast('Connecte-toi pour associer un visuel.', true);
     const x = opts.find(o => o.id === b.dataset.artfrom);
-    if (!confirm(`Associer ce visuel (${x ? nm(x) + ' · ' + x.local_id : ''}) à « ${nm(c)} » n° ${c.local_id} ?\n\nVérifie que c'est bien le même dessin : il sera visible par tous.`)) return;
+    if (!confirm(`Utiliser l'image de « ${x ? nm(x) + ' · ' + x.local_id : ''} » pour « ${nm(c)} » n° ${c.local_id} ?\n\nVérifie que c'est bien le même dessin : il sera visible par tous.`)) return;
     const { data, error } = await sb.rpc('art_confirm', { p_card: c.id, p_from: b.dataset.artfrom });
-    if (error) return toast(/art_confirm|function/i.test(error.message) ? 'Fonction pas encore installée côté base (voir A-FAIRE).' : error.message, true);
+    if (error) return toast(error.message, true);
     c.image_url = artUrl(x, true); remember([c]);
     toast(data > 1 ? `Merci ! Visuel ajouté à ${data} versions de cette carte.` : 'Merci ! Visuel ajouté.');
-    showScan(c);
+    if (mount) { box.remove(); const a = mount.closest('.cardinfo')?.querySelector('.cardinfo-art'); if (a) a.innerHTML = img(c, true); } else showScan(c);
   };
 }
 function showScan(c) {
@@ -1282,11 +1289,13 @@ async function cardInfoModal(c) {
   const z = sheet(`<div class="cardinfo"><div class="cardinfo-art">${img(c, true)}</div><div class="cardinfo-main">
     <p class="small mut" style="margin:0">${flag(c.lang)} ${esc(LANGS[c.lang] || c.lang || '')}</p><h2>${esc(nm(c))}</h2>${jp(c)}
     <div id="info-langs"></div>
+    <div id="info-art"></div>
     <dl class="kv"><dt>Collection</dt><dd>${esc(setName(set) || c.set_name || 'Non renseignée')}</dd><dt>Numéro</dt><dd><b>${esc(c.local_id ?? c.num ?? '?')}/${esc(total)}</b></dd><dt>Rareté</dt><dd><span class="rarity-mark" aria-label="${esc(rarity)}">${rarityMark(rarity)}</span> ${esc(rarity)}</dd><dt>Illustrateur</dt><dd>${esc(c.illustrator || 'Non renseigné')}</dd></dl>
     <section class="cardinfo-price"><h3>Cote</h3>${quote ? `<p class="cotebig">${eur(quote.price_eur)}${trend(quote)}</p>${quote !== c ? `<p class="small mut">Cote indicative de la version ${flag(quote.lang)} de la même carte.</p>` : ''}<div id="info-qsrc"></div><h4>Selon l'état</h4>${condTable(quote.price_eur)}<button type="button" class="btn ghost sm" id="info-price">Voir l'historique complet</button>` : '<p class="mut">Aucune cote connue pour cette carte actuellement.</p>'}</section>
     <section class="cardinfo-history"><h3>Historique</h3>${history.length >= 2 ? `<p><b>${history.length}</b> relevés · de ${eur(Math.min(...history.map(x => +x.price)))} à ${eur(Math.max(...history.map(x => +x.price)))}</p><div class="spark" id="info-spark"></div>` : '<p class="small mut">Historique en construction : la courbe apparaît après plusieurs relevés.</p>'}</section>
   </div></div>`, 'cotedlg cardinfodlg');
   if (quote) { $('#info-price', z).onclick = () => coteModal(quote); quoteBox(quote).then(h => { const b = $('#info-qsrc', z); if (b && b.isConnected) b.innerHTML = h; }); }
+  if (!artUrl(c)) artPicker(c, [], $('#info-art', z));
   // toutes les langues de cette carte, sans re-scanner : un clic ouvre la fiche de la version choisie
   langVersions(c).then(vs => {
     const box = $('#info-langs', z); if (!box || !box.isConnected) return;

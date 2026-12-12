@@ -290,3 +290,4 @@ appelé par un autre.
 - Environnement cloud « avatar-prof » créé (réseau : site, Supabase, tcgdex, CDN visuels) pour les tests navigateur.
 - v59 : frais acheteur minimum `settings.buyer_min` (0,99 €) et montant minimum `settings.min_cash` (1 €), appliqués dans `offers_before_insert` et affichés dans l'appli. Stripe (cartes EEE standard) : 1,5 % + 0,25 € ; premium/pro plus cher ; Connect : frais par compte actif et par virement à vérifier sur la page Connect FR.
 - v60 : nouveaux tarifs (acheteur 0,70 € + 4 %, min 0,99 € ; échange 0,99 € par membre, CGV mises à jour) ; catalogue compact (sélecteurs côte à côte, ligne résumé, stats repliées dans `<details>` mémorisé `dash_open`).
+- v61 : `artPicker` cherche aussi la même carte dans les autres langues (`langVersions`) et le même Pokémon dans les autres séries (`search_cards`) ; disponible dans la fiche carte (classeur/catalogue) quand le visuel manque, pas seulement au scan.

@@ -104,12 +104,13 @@ for (let t = 0; t < N; t++) {
   ph = await sharp(ph).extract({ left: cut, top: cut, width: pm.width - 2 * cut, height: pm.height - 2 * cut }).toBuffer(); // le cadre de l'appli rogne un peu
   const s = search(await embed(await artFromBuffer(ph)));
   const top = [...s.keys()].sort((a, c) => s[c] - s[a]).slice(0, 5), rank = top.indexOf(i);
-  res.push({ key: ORIG[o], rank, s1: +s[top[0]].toFixed(3), s2: +s[top[1]].toFixed(3), right: +s[i].toFixed(3) });
+  res.push({ src: b.p >= 100 ? 'ext' : 'tcgdex', key: ORIG[o], rank, s1: +s[top[0]].toFixed(3), s2: +s[top[1]].toFixed(3), right: +s[i].toFixed(3) });
 }
 const top1 = res.filter(r => r.rank === 0).length, top5 = res.filter(r => r.rank >= 0).length;
 const q = (arr, p) => arr.length ? arr.sort((a, b) => a - b)[Math.floor(p * (arr.length - 1))] : null;
 const goodGap = res.filter(r => r.rank === 0).map(r => r.s1 - r.s2), badS1 = res.filter(r => r.rank !== 0).map(r => r.s1);
-const report = { tests: res.length, top1, top5, pct1: +(top1 / res.length * 100).toFixed(1), pct5: +(top5 / res.length * 100).toFixed(1),
+const part = src => { const r = res.filter(x => x.src === src); return { n: r.length, pct1: +(r.filter(x => x.rank === 0).length / (r.length || 1) * 100).toFixed(1), pct5: +(r.filter(x => x.rank >= 0).length / (r.length || 1) * 100).toFixed(1) }; };
+const report = { tcgdex: part('tcgdex'), ext: part('ext'), tests: res.length, top1, top5, pct1: +(top1 / res.length * 100).toFixed(1), pct5: +(top5 / res.length * 100).toFixed(1),
   gap_ok_p10: q(goodGap, .1), gap_ok_p50: q(goodGap, .5), s1_ok_p10: q(res.filter(r => r.rank === 0).map(r => r.s1), .1), s1_bad_p50: q(badS1, .5), fails: res.filter(r => r.rank !== 0).slice(0, 30) };
 fs.writeFileSync(`${OUT}/report.json`, JSON.stringify(report, null, 1));
 log('contrôle', JSON.stringify({ ...report, fails: undefined }));

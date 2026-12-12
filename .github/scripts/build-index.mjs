@@ -28,10 +28,11 @@ async function getBuf(u) { for (let i = 0; i < 4; i++) { try { const r = await f
 const PREF = ['en', 'ja', 'fr', 'de', 'it', 'es', 'pt'];
 const best = new Map();
 for (let from = 0; ; from += 1000) {
-  const rows = await getJSON(`${SB}/rest/v1/cards?select=id,lang,image&image=not.is.null&order=id&offset=${from}&limit=1000`);
+  const rows = await getJSON(`${SB}/rest/v1/cards?select=id,lang,image,image_url&or=(image.not.is.null,image_url.not.is.null)&variant=is.null&order=id&offset=${from}&limit=1000`);
   for (const c of rows) {
-    const k = c.id.replace(/^[a-z]{2}:/, ''), p = PREF.indexOf(c.lang) < 0 ? 99 : PREF.indexOf(c.lang), cur = best.get(k);
-    if (!cur || p < cur.p) best.set(k, { p, image: c.image, id: c.id });
+    // images TCGdex d'abord ; sinon l'image trouvée ailleurs (Limitless, Scrydex, TCGplayer…) : séries japonaises, coréennes, chinoises, promos
+    const k = c.id.replace(/^[a-z]{2}(?:-[a-z]{2})?:/, ''), p = (PREF.indexOf(c.lang) < 0 ? 99 : PREF.indexOf(c.lang)) + (c.image ? 0 : 100), cur = best.get(k);
+    if (!cur || p < cur.p) best.set(k, { p, low: c.image ? c.image + '/low.webp' : c.image_url, high: c.image ? c.image + '/high.webp' : c.image_url, id: c.id });
   }
   if (rows.length < 1000) break;
 }
@@ -51,7 +52,7 @@ let done = 0, idx = 0;
 async function worker() {
   while (idx < keys.length) {
     const i = idx++, b = best.get(keys[i]);
-    const buf = await getBuf(b.image + '/low.webp');
+    const buf = await getBuf(b.low);
     if (buf) { try { vecs[i] = await embed(await artFromBuffer(buf)); ok[i] = 1; } catch (e) { } }
     if (++done % 500 === 0) log(done, '/', keys.length);
   }
@@ -81,7 +82,7 @@ log('index écrit', (Q.length / 1e6).toFixed(1), 'Mo');
 const search = q => { const p = project(q), s = new Float32Array(K.length); for (let i = 0; i < K.length; i++) { let d = 0; for (let k = 0; k < DIM; k++) d += p[k] * Q[i * DIM + k]; s[i] = d / 127; } return s; };
 const rnd = (a, b) => a + Math.random() * (b - a), N = Math.min(300, K.length), res = [];
 for (let t = 0; t < N; t++) {
-  const i = Math.floor(Math.random() * K.length), b = best.get(K[i]), buf = await getBuf(b.image + '/high.webp') || await getBuf(b.image + '/low.webp'); if (!buf) continue;
+  const i = Math.floor(Math.random() * K.length), b = best.get(K[i]), buf = await getBuf(b.high) || await getBuf(b.low); if (!buf) continue;
   const m = await sharp(buf).metadata(), pad = Math.round(m.width * rnd(0, .06));
   let ph = await sharp(buf).rotate(rnd(-5, 5), { background: { r: 60, g: 45, b: 35 } }).extend({ top: pad, bottom: pad, left: pad, right: pad, background: { r: 60, g: 45, b: 35 } })
     .modulate({ brightness: rnd(.7, 1.25), saturation: rnd(.75, 1.2) }).blur(rnd(.3, 1.6)).jpeg({ quality: 70 }).toBuffer();

@@ -3,7 +3,7 @@ name: Index reconnaissance cartes
 on:
   workflow_dispatch:
   push:
-    branches: [claude/pokemon-cards-marketplace-wiwxqw]
+    branches: [claude/relaxed-galileo-u5yzct]
     paths: ['.github/scripts/build-index.mjs', '.github/workflows/card-index.yml']
   schedule:
     - cron: '23 4 1 * *' # le 1er du mois : ajoute les nouvelles séries

@@ -628,7 +628,7 @@ async function identify(cv, budget = SCAN_BUDGET) {
       vs.forEach((c, i) => list.push({ ...c, set_name: c.set?.name_fr || c.set?.name || '', art: keyOf(c), sim: v.score, alt: i > 0 }));
     }
     if (list.length) {
-      const main = list.filter(c => !c.alt), rival = vis.slice(1).find(v => !(v.ja && !vis[0].ja)), sure = vis[0].score >= .6 && (!rival || vis[0].score - rival.score >= .04);
+      const main = list.filter(c => !c.alt), rival = vis.slice(1).find(v => !(v.ja && !vis[0].ja)), ext = !(data || []).some(c => c.image && vis[0].keys.includes(keyOf(c))), sure = vis[0].score >= .6 && (!rival || vis[0].score - rival.score >= (ext ? .09 : .04)); // image hors TCGdex : moins fiable, il faut un écart net
       if (sure) { remember(list); logScan('local', performance.now() - t0, true);
         return { list: [...main, ...list.filter(c => c.alt)], sure, nums: [], how: { t: 'vis', s: vis[0].score, ms: performance.now() - t0 } }; }
       vis.list = [...main, ...list.filter(c => c.alt)];

@@ -293,3 +293,7 @@ appelé par un autre.
 - v61 : `artPicker` cherche aussi la même carte dans les autres langues (`langVersions`) et le même Pokémon dans les autres séries (`search_cards`) ; disponible dans la fiche carte (classeur/catalogue) quand le visuel manque, pas seulement au scan.
 - v62 : bug corrigé — `showScan` écrasait l'image_url (Limitless/Scrydex) des cartes sans `image` ni cote par « Visuel non disponible » (test `!c.image` → `!artUrl(c)`). `artPicker` : image de la carte reconnue (`scanState.origin`) proposée en un bouton « Même dessin : utiliser cette image », autres choix repliés ; jamais proposé si la carte a déjà son image. Scanner : en-têtes COOP/COEP (credentialless) pour le wasm multi-cœurs + tour de chauffe du modèle.
 - Index de reconnaissance : `build-index.mjs` prend aussi `image_url` (Limitless, Scrydex…), clés zh-tw/zh-cn corrigées, sans variantes ; workflow `card-index.yml` déclenché sur la branche de prod (l'index datait du 5 oct., 23 928 dessins).
+
+## 12 déc. soir — v63 : nouvel index (42 540 groupes, dessins identiques fusionnés « a|b »)
+- Contrôle : cartes TCGdex 84,4 % / 97,2 % (= octobre) ; cartes à image externe (JA/CN/promos) 39 % / 82 % (avant : absentes).
+- Image externe seule → « sûr » exige un écart ≥ 0,09 (sinon IA). report.json sépare tcgdex / ext.

@@ -302,3 +302,4 @@ appelé par un autre.
 - SQL `energy_type(name)` (9 types, toutes langues) + RPC `energy_versions(type, lang)` (tri par date de série, symbole de série).
 - Scan d'une énergie de base : panneau « ⚡ N éditions se ressemblent » avec image + symbole + n° + année ; un toucher = la bonne édition.
 - identify() : si les 3 meilleures sont des énergies du même type → réponse immédiate (pas d'appel IA), l'édition se choisit à l'écran.
+- v65/66 : catalogue « ⚡ Énergies » (option en tête du choix d'extension + bouton ⚡ Énergies) : 9 types, tous les designs, rangés par année, ajout +/− ; scan : liste d'énergies → choix d'édition direct.

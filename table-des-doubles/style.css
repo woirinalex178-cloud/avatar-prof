@@ -687,4 +687,4 @@ input[type=file]{max-width:100%;font-size:13px}
 .enalts .esym{height:14px;width:auto;vertical-align:-2px;margin-right:4px}
 .entypes{flex-wrap:wrap;margin-top:10px}
 .ensec{margin:18px 0 8px;font-size:16px}
-.ensub{display:block;width:100%}
+.ensub{display:block;flex-basis:100%;order:-1;font-size:11px;line-height:1.25}

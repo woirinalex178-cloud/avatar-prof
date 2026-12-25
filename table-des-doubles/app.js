@@ -87,6 +87,7 @@ async function loadCatalog() {
   const page = n => sb.from('sets').select('id,lang,code,name,name_fr,serie_id,serie_name,total,card_count,released').gt('card_count', 0).order('released', { ascending: false, nullsFirst: false }).order('id').range(n * 1000, n * 1000 + 999);
   const [a, b, c, { data: st }] = await Promise.all([page(0), page(1), page(2), sb.from('settings').select('*').single()]);
   S.sets = [...(a.data || []), ...(b.data || []), ...(c.data || [])]; S.fee = st?.fee_rate ?? S.fee; S.st = st || {};
+  try { S.enCat = sessionStorage.getItem('en_cat') === '1'; S.enType = sessionStorage.getItem('en_type') || 'fire'; } catch { }
   try { S.lang = localStorage.getItem('tdd_lang') || S.lang; S.set = localStorage.getItem('tdd_set') || S.set; } catch { }
   pickDefaultSet();
 }
@@ -260,7 +261,7 @@ function setPicker() {
   for (const s of sets) (groups[s.serie_name || 'Autres'] ||= []).push(s);
   return `<div class="pickers">
     <label class="f">Langue<select id="plang">${Object.entries(LANGS).map(([k, n]) => `<option value="${k}" ${k === S.lang ? 'selected' : ''}>${n} (${S.sets.filter(s => s.lang === k).length} sets)</option>`).join('')}</select></label>
-    <label class="f">Extension<select id="pset">${Object.entries(groups).map(([g, ss]) => `<optgroup label="${esc(g)}">${ss.map(s => `<option value="${s.id}" ${s.id === S.set ? 'selected' : ''}>${s.lang === 'ja' ? s.code + ' · ' : ''}${esc(setName(s))}${s.released ? ' · ' + s.released.slice(0, 4) : ''}${S.prog[s.id] ? ` · ${setPct(s)}%` : ''}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <label class="f">Extension<select id="pset"><optgroup label="Cartes spéciales"><option value="__energy" ${S.enCat ? 'selected' : ''}>⚡ Cartes Énergie : tous les designs</option></optgroup>${Object.entries(groups).map(([g, ss]) => `<optgroup label="${esc(g)}">${ss.map(s => `<option value="${s.id}" ${s.id === S.set && !S.enCat ? 'selected' : ''}>${s.lang === 'ja' ? s.code + ' · ' : ''}${esc(setName(s))}${s.released ? ' · ' + s.released.slice(0, 4) : ''}${S.prog[s.id] ? ` · ${setPct(s)}%` : ''}</option>`).join('')}</optgroup>`).join('')}</select></label>
   </div>`;
 }
 const binder = { mode: (() => { try { return sessionStorage.getItem('b_mode') || 'owned'; } catch { return 'owned'; } })(), size: 9, cinema: false, playing: false, current: 0, opened: false };
@@ -355,6 +356,7 @@ async function classeur() {
 }
 
 async function catalogClasseur() {
+  if (S.enCat) return energyCatalog();
   if (!S.set) { view.innerHTML = '<div class="empty">Catalogue en cours d\'import, reviens dans quelques minutes.</div>'; return; }
   await loadSet(S.set);
   Game.visit();
@@ -390,16 +392,46 @@ async function catalogClasseur() {
     </details>
   </div>
   <div class="bar" style="margin-top:18px"><div class="seg" id="flt">${[['all', 'Toutes'], ['own', 'Possédées'], ['miss', 'Manquantes'], ['dbl', 'Doubles']].map(([k, n]) => `<button data-f="${k}" aria-pressed="${S.filter === k}">${n}</button>`).join('')}</div>
-  <button class="btn sm" data-scan>📷 Scanner</button><button class="btn sm" data-scan="burst">⚡ Rafale</button><button class="btn sm ghost" data-names>🔎 Chercher</button><button class="btn sm ghost" data-express>⌨️ Saisie express</button><button class="btn sm ghost" data-csv>⬆️ Importer / exporter</button><a class="btn sm ghost" href="#/souhaits">⭐ Mes souhaits${S.wish.size ? ' (' + S.wish.size + ')' : ''}</a></div>
+  <button class="btn sm" data-scan>📷 Scanner</button><button class="btn sm" data-scan="burst">⚡ Rafale</button><button class="btn sm ghost" data-names>🔎 Chercher</button><button class="btn sm ghost" data-express>⌨️ Saisie express</button><button class="btn sm ghost" data-csv>⬆️ Importer / exporter</button><button class="btn sm ghost" id="encat">⚡ Énergies</button><a class="btn sm ghost" href="#/souhaits">⭐ Mes souhaits${S.wish.size ? ' (' + S.wish.size + ')' : ''}</a></div>
   <div class="sortbar"><label class="small mut" for="csort">Classer par</label><select id="csort" aria-label="Classement des cartes">${[['num', 'Numéro (ordre de la série)'], ['price', 'Cote : de la plus chère à la moins chère'], ['cheap', 'Cote : de la moins chère à la plus chère'], ['rare', 'Rareté : de la plus rare à la plus commune'], ['common', 'Rareté : de la plus commune à la plus rare'], ['name', 'Nom (A → Z)'], ['qty', 'Quantité possédée']].map(([k, n]) => `<option value="${k}" ${so === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
   ${so === 'rare' || so === 'common' ? `<p class="rarlegend small">${RAR.slice(1).map((r, i) => `<span><span class="rar r${i + 1}">${r[0]}</span> ${i + 1} · ${esc(r[1])}</span>`).join('')}</p>` : ''}
-  <div class="grid">${list.map(c => { const q = S.coll[c.id] || 0; return `<div class="tile ${q ? '' : 'miss'}" data-id="${c.id}">
+  <div class="grid">${list.map(tileHtml).join('') || '<div class="empty">Rien ici pour l\'instant.</div>'}</div>`;
+  $('#encat').onclick = () => { S.enCat = true; try { sessionStorage.setItem('en_cat', '1'); } catch { } window.scrollTo(0, 0); classeur(); };
+}
+function tileHtml(c) { const q = S.coll[c.id] || 0; return `<div class="tile ${q ? '' : 'miss'}" data-id="${c.id}">
     <button class="tile" data-tog="${c.id}" aria-label="${esc(nm(c))} : ${q} exemplaire(s)" style="padding:0">${img(c)}</button>
     ${q ? `<span class="qty ${q > 1 ? 'dbl' : ''}">×${q}</span>` : ''}
     ${wishStar(c.id)}
     <div class="meta"><span class="nm">${rarBadge(c)}${c.local_id} · ${esc(nm(c))}</span><button type="button" class="v cote" data-cote="${c.id}" aria-label="Courbe de la cote">${eur(c.price_eur)}${trend(c)}</button></div>${jp(c)}
     <div class="stepper"><button data-dq="${c.id}" aria-label="Retirer un">−</button>${q > 1 ? `<button class="put" data-put="${c.id}">Poser</button>` : ''}<button data-iq="${c.id}" aria-label="Ajouter un">+</button></div>
-  </div>`; }).join('') || '<div class="empty">Rien ici pour l\'instant.</div>'}</div>`;
+  </div>`; }
+// Catalogue « ⚡ Énergies » : toutes les énergies de base d'un type, tous les designs, de la plus récente à la plus ancienne
+const enCache = new Map();
+async function energyCatalog() {
+  const t = S.enType || 'fire', key = t + ':' + S.lang;
+  if (!enCache.has(key)) {
+    let { data } = await sb.rpc('energy_versions', { p_type: t, p_lang: S.lang });
+    data = (data || []).map(x => ({ ...x, set_name: x.set_name || '' }));
+    const miss = data.filter(x => !artUrl(x));
+    if (miss.length) { const { data: o } = await sb.from('cards').select('id,image,image_url').in('id', miss.slice(0, 150).flatMap(x => ['en', 'fr', 'de'].map(l => `${l}:${artKey(x.id)}`)));
+      const look = new Map(); for (const y of o || []) if (artUrl(y) && !look.has(artKey(y.id))) look.set(artKey(y.id), y);
+      for (const x of miss) { const y = look.get(artKey(x.id)); if (y) { x.image = y.image; x.image_url = y.image_url; } } }
+    enCache.set(key, data);
+  }
+  const all = enCache.get(key); remember(all);
+  const list = all.filter(c => { const q = S.coll[c.id] || 0; return S.filter === 'all' || (S.filter === 'own' && q) || (S.filter === 'miss' && !q) || (S.filter === 'dbl' && q > 1); });
+  const groups = new Map(); for (const c of list) { const g = c.serie_name || (c.released ? String(c.released).slice(0, 4) : 'Autres'); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); }
+  const own = all.filter(c => S.coll[c.id]).length;
+  view.innerHTML = `${suspBanner()}
+  <div class="felt dashc">${setPicker()}
+    <p class="sumline">⚡ <b>Énergie ${EN_LBL[t]}</b> · ${own}/${all.length} designs possédés</p>
+    <div class="seg entypes" id="entypes">${Object.keys(EN_LBL).map(k => `<button data-entype="${k}" aria-pressed="${k === t}">${EN_LBL[k]}</button>`).join('')}</div>
+    <p class="small mut" style="margin:8px 0 0">Pour reconnaître la tienne : regarde le <b>petit symbole de série</b> et le <b>numéro</b> en bas de la carte.</p>
+  </div>
+  <div class="bar" style="margin-top:18px"><div class="seg" id="flt">${[['all', 'Toutes'], ['own', 'Possédées'], ['miss', 'Manquantes'], ['dbl', 'Doubles']].map(([k, n]) => `<button data-f="${k}" aria-pressed="${S.filter === k}">${n}</button>`).join('')}</div>
+  <button class="btn sm" data-scan>📷 Scanner</button></div>
+  ${[...groups].map(([g, cs]) => `<h3 class="ensec">${esc(g)} <small class="mut">${cs.length}</small></h3><div class="grid">${cs.map(c => tileHtml(c).replace('<div class="meta">', `<div class="meta"><span class="small mut ensub">${c.set_symbol ? `<img class="esym" src="${esc(c.set_symbol)}.webp" alt="" loading="lazy" onerror="this.remove()">` : ''}${esc(String(c.set_name).slice(0, 26))}${c.released ? ' · ' + String(c.released).slice(0, 4) : ''}</span>`)).join('')}</div>`).join('') || '<div class="empty">Aucune énergie de ce type dans cette langue pour l\'instant.</div>'}`;
+  $('#entypes').onclick = e => { const b = e.target.closest('[data-entype]'); if (!b) return; S.enType = b.dataset.entype; try { sessionStorage.setItem('en_type', S.enType); } catch { } classeur(); };
 }
 
 async function fetchListings(filter = {}) {
@@ -1101,6 +1133,7 @@ async function runAskAI() {
 function showRanked({ list, sure, how }) {
   remember(list); scanState.list = list; scanState.how = how; scanState.autoLang = false;
   if (sure) return showScan(list[0]);
+  { const et = energyType(list[0]); if (et && list.slice(0, 3).every(c => energyType(c) === et)) return showScan(list.find(c => c.aiPick && !c.alt) || list[0]); } // énergie : on choisit l'édition à l'écran
   const r = aiRead(how), pick = list.find(c => c.aiPick), shown = pick ? [pick, ...list.filter(c => c !== pick)] : list;
   $('#scs').textContent = list.length > 1 ? 'Plusieurs cartes possibles : touche la bonne.' : r && !list.length ? 'Seule l\'IA a lu cette carte : touche sa case.' : '';
   $('#scr').innerHTML = howLine(how) + `<div class="alts big">${r && !pick ? aiTile(how, 'data-aiw') : ''}${shown.map(c => c.alt ? '' : `<button type="button" data-alt="${list.indexOf(c)}"${aiCls(c)}>${aiBadge(c)}${img(c)}${ownBadge(c)}<small>${flag(c.lang)} ${esc(nm(c))}<br>${esc(c.set_name)} · ${esc(c.local_id)}</small></button>`).join('')}</div>` + askAI(how);
@@ -2287,7 +2320,7 @@ document.addEventListener('change', e => {
   const id = e.target.id;
   if (id === 'tsort') { S.tsort = e.target.value; drawListings(); }
   if (id === 'plang') { S.lang = e.target.value; try { localStorage.setItem('tdd_lang', S.lang); } catch { } pickDefaultSet(); classeur(); }
-  if (id === 'pset') { S.set = e.target.value; classeur(); }
+  if (id === 'pset') { S.enCat = e.target.value === '__energy'; if (!S.enCat) S.set = e.target.value; try { sessionStorage.setItem('en_cat', S.enCat ? '1' : ''); } catch { } classeur(); }
 });
 document.addEventListener('submit', async e => {
   const rf = e.target.closest('[data-review]');

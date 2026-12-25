@@ -297,3 +297,8 @@ appelé par un autre.
 ## 12 déc. soir — v63 : nouvel index (42 540 groupes, dessins identiques fusionnés « a|b »)
 - Contrôle : cartes TCGdex 84,4 % / 97,2 % (= octobre) ; cartes à image externe (JA/CN/promos) 39 % / 82 % (avant : absentes).
 - Image externe seule → « sûr » exige un écart ≥ 0,09 (sinon IA). report.json sépare tcgdex / ext.
+
+## 25 déc. — v64 : énergies de base
+- SQL `energy_type(name)` (9 types, toutes langues) + RPC `energy_versions(type, lang)` (tri par date de série, symbole de série).
+- Scan d'une énergie de base : panneau « ⚡ N éditions se ressemblent » avec image + symbole + n° + année ; un toucher = la bonne édition.
+- identify() : si les 3 meilleures sont des énergies du même type → réponse immédiate (pas d'appel IA), l'édition se choisit à l'écran.

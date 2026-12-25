@@ -681,3 +681,7 @@ input[type=file]{max-width:100%;font-size:13px}
 .dashc .more>summary{cursor:pointer;color:var(--gold);font-size:13px;min-height:36px;display:flex;align-items:center}
 .dashc .more .dash{margin-top:8px}
 .dashc .pickers{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px}.dashc .pickers .f{font-size:12px;margin:0}
+/* énergies : choix de l'édition */
+.energypick{margin-top:10px}
+.enalts button.on{outline:3px solid var(--gold,#e0b84a);outline-offset:2px}
+.enalts .esym{height:14px;width:auto;vertical-align:-2px;margin-right:4px}

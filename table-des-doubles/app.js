@@ -628,7 +628,9 @@ async function identify(cv, budget = SCAN_BUDGET) {
       vs.forEach((c, i) => list.push({ ...c, set_name: c.set?.name_fr || c.set?.name || '', art: keyOf(c), sim: v.score, alt: i > 0 }));
     }
     if (list.length) {
-      const main = list.filter(c => !c.alt), rival = vis.slice(1).find(v => !(v.ja && !vis[0].ja)), ext = !(data || []).some(c => c.image && vis[0].keys.includes(keyOf(c))), sure = vis[0].score >= .6 && (!rival || vis[0].score - rival.score >= (ext ? .09 : .04)); // image hors TCGdex : moins fiable, il faut un écart net
+      const main = list.filter(c => !c.alt), rival = vis.slice(1).find(v => !(v.ja && !vis[0].ja)), ext = !(data || []).some(c => c.image && vis[0].keys.includes(keyOf(c)));
+      let sure = vis[0].score >= .6 && (!rival || vis[0].score - rival.score >= (ext ? .09 : .04)); // image hors TCGdex : moins fiable, il faut un écart net
+      const et = energyType(main[0]); if (!sure && et && vis[0].score >= .5 && main.slice(0, 3).every(c => energyType(c) === et)) sure = true; // énergie : l'édition se choisit à l'écran
       if (sure) { remember(list); logScan('local', performance.now() - t0, true);
         return { list: [...main, ...list.filter(c => c.alt)], sure, nums: [], how: { t: 'vis', s: vis[0].score, ms: performance.now() - t0 } }; }
       vis.list = [...main, ...list.filter(c => c.alt)];
@@ -1131,6 +1133,40 @@ async function langVersions(c) {
   })().catch(() => []));
   return langCache.get(k);
 }
+// Énergies de base : même dessin d'une série à l'autre ; seuls le symbole de série, le n° et le style changent.
+const EN_TYPES = { grass: 'grass|plante|pflanzen?|planta|erba|草|풀', fire: 'fire|feu|feuer|fuego|fuoco|fogo|炎|불꽃|火', water: 'water|eau|wasser|agua|acqua|水|물',
+  lightning: 'lightning|electrique|elektro|rayo|lampo|eletrica|elettro|raio|雷|번개', psychic: 'psychic|psy|psycho|psiquica|psiquico|psico|超|초',
+  fighting: 'fighting|combat|kampf|lucha|lotta|luta|闘|격투|鬥|斗', darkness: 'darkness|dark|obscurite|finsternis|oscura|oscuridad|oscurita|escuridao|悪|악|惡|恶',
+  metal: 'metal|metall|metallo|鋼|강철|钢', fairy: 'fairy|fee|feen|hada|folletto|fada|フェアリー|페어리|妖精' };
+const EN_RX = Object.entries(EN_TYPES).map(([k, w]) => [k, new RegExp(`^(?:(?:basic |basis-?)?(?:${w})[- ]?(?:energy|energie)(?: de base)?|(?:energie|energia) (?:de |di )?(?:tipo )?(?:${w})(?: de base| basica| di base)?|(?:基本)?(?:${w})(?:エネルギー|能量)|(?:기본 ?)?(?:${w}) ?에너지)$`)]);
+function energyType(c) {
+  const n = String(c?.name || '').replace(/\s*[(*].*$/, '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').toLowerCase();
+  if (!n || n.length > 32) return null;
+  for (const [k, rx] of EN_RX) if (rx.test(n)) return k;
+  return null;
+}
+const EN_LBL = { grass: 'Plante', fire: 'Feu', water: 'Eau', lightning: 'Électrique', psychic: 'Psy', fighting: 'Combat', darkness: 'Obscurité', metal: 'Métal', fairy: 'Fée' };
+async function energyPicker(c) {
+  const t = energyType(c), host = $('#scr'); if (!t || !host) return;
+  const box = document.createElement('div'); box.className = 'panel energypick'; box.id = 'enpick';
+  box.innerHTML = `<p class="small mut" style="margin:0">⚡ Énergie ${EN_LBL[t]} : je cherche toutes les éditions…</p>`; host.appendChild(box);
+  let { data } = await sb.rpc('energy_versions', { p_type: t, p_lang: c.lang });
+  if (!data?.length && c.lang !== 'en') ({ data } = await sb.rpc('energy_versions', { p_type: t, p_lang: 'en' }));
+  if (!box.isConnected || scanState.shown !== c) return;
+  const vs = (data || []).map(x => ({ ...x, set_name: x.set_name || '' })); remember(vs);
+  if (!vs.length) return box.remove();
+  // version sans image : on montre celle d'une autre langue (même série, même numéro), juste pour comparer
+  const miss = vs.filter(x => !artUrl(x)), look = new Map();
+  if (miss.length) { const { data: o } = await sb.from('cards').select('id,image,image_url').in('id', miss.flatMap(x => ['en', 'fr', 'de'].map(l => `${l}:${artKey(x.id)}`)));
+    for (const y of o || []) if (artUrl(y) && !look.has(artKey(y.id))) look.set(artKey(y.id), y); }
+  if (!box.isConnected || scanState.shown !== c) return;
+  const pic = x => artUrl(x) ? img(x) : look.has(artKey(x.id)) ? img({ ...x, image: look.get(artKey(x.id)).image, image_url: look.get(artKey(x.id)).image_url }) : img(x);
+  const yr = d => d ? String(d).slice(0, 4) : '';
+  box.innerHTML = `<p class="small" style="margin:0 0 6px">⚡ <b>Énergie ${EN_LBL[t]} : ${vs.length} éditions se ressemblent.</b> Regarde <b>en bas de ta carte</b> le petit symbole de série et le numéro, puis touche la même :</p>
+    <div class="alts enalts">${vs.map(x => `<button type="button" data-en="${esc(x.id)}"${x.id === c.id ? ' class="on"' : ''}>${pic(x)}<small>${x.set_symbol ? `<img class="esym" src="${esc(x.set_symbol)}.webp" alt="" loading="lazy" onerror="this.remove()">` : ''}${esc(String(x.set_name).slice(0, 22))}<br>n° ${esc(x.local_id)}${yr(x.released) ? ' · ' + yr(x.released) : ''}</small></button>`).join('')}</div>`;
+  box.onclick = e => { const b = e.target.closest('[data-en]'); if (!b) return; e.stopPropagation(); const x = vs.find(v => v.id === b.dataset.en);
+    const list = scanState.list || []; if (!list.some(y => y.id === x.id)) list.push(x); scanState.list = list; scanState.autoLang = true; showScan(x); $('#scr')?.scrollIntoView({ behavior: 'smooth' }); };
+}
 // Carte sans visuel : le membre désigne, parmi les propositions, l'image qui va avec.
 // Le choix est enregistré pour tout le monde (et pour les autres langues de la même illustration).
 // même Pokémon / même carte (pour ne pas proposer l'image d'une autre carte reconnue plus tôt)
@@ -1183,7 +1219,8 @@ function showScan(c) {
     <h3>${flag(c.lang)} ${esc(nm(c))}</h3><div class="langsw" id="langsw"></div>${ownedLine(c)}${howLine(scanState.how, c)}<p class="small mut">${esc(c.set_name)} · n° ${esc(c.local_id)} · cote <button type="button" class="cote" data-cote="${c.id}">${eur(c.price_eur)}${trend(c)} 📈</button></p>
     </div><div class="sr-acts"><p class="small" style="margin:0"><b>C'est bien elle ?</b></p>${add ? bAdd + bAuth : bAuth + bAdd}${askAI(scanState.how)}${aiTake(scanState.how, c)}
     <p class="small" style="margin:6px 0 0">${wishStar(c.id)} ${S.wish.has(c.id) ? 'Dans ta liste de souhaits' : 'La chercher : ajouter à mes souhaits'}</p></div></div>
-    ${others.length ? `<details class="small"><summary>Pas la bonne ? (${others.length} autres)</summary><div class="alts">${others.map(x => `<button type="button" data-tw="${x.id}">${img(x)}<small>${flag(x.lang)} ${esc(nm(x))}<br>${esc(x.set_name)} · ${esc(x.local_id)}</small></button>`).join('')}</div></details>` : ''}`;
+    ${others.length && !energyType(c) ? `<details class="small"><summary>Pas la bonne ? (${others.length} autres)</summary><div class="alts">${others.map(x => `<button type="button" data-tw="${x.id}">${img(x)}<small>${flag(x.lang)} ${esc(nm(x))}<br>${esc(x.set_name)} · ${esc(x.local_id)}</small></button>`).join('')}</div></details>` : ''}`;
+  if (energyType(c)) energyPicker(c);
   if (artUrl(c) && !sameCard(scanState.origin, c)) scanState.origin = c;
   else if (!artUrl(c) && scanState.origin && c.name_fr && !sameCard(scanState.origin, c)) scanState.origin = null;
   if (!artUrl(c)) artPicker(c, list, null, scanState.origin);

@@ -427,6 +427,7 @@ async function energyCatalog() {
     <p class="sumline">⚡ <b>Énergie ${EN_LBL[t]}</b> · ${own}/${all.length} designs possédés</p>
     <div class="seg entypes" id="entypes">${Object.keys(EN_LBL).map(k => `<button data-entype="${k}" aria-pressed="${k === t}">${EN_LBL[k]}</button>`).join('')}</div>
     <p class="small mut" style="margin:8px 0 0">Pour reconnaître la tienne : regarde le <b>petit symbole de série</b> et le <b>numéro</b> en bas de la carte.</p>
+    <p class="small mut" style="margin:4px 0 0">ℹ️ Depuis Méga-Évolution (sept. 2025), les énergies de base ne sont plus imprimées dans chaque extension : toutes les extensions 2026 réutilisent la série <b>« Méga-Évolution Énergie »</b> (code <b>MEE</b> en bas à gauche).</p>
   </div>
   <div class="bar" style="margin-top:18px"><div class="seg" id="flt">${[['all', 'Toutes'], ['own', 'Possédées'], ['miss', 'Manquantes'], ['dbl', 'Doubles']].map(([k, n]) => `<button data-f="${k}" aria-pressed="${S.filter === k}">${n}</button>`).join('')}</div>
   <button class="btn sm" data-scan>📷 Scanner</button></div>
@@ -1168,12 +1169,12 @@ async function langVersions(c) {
 }
 // Énergies de base : même dessin d'une série à l'autre ; seuls le symbole de série, le n° et le style changent.
 const EN_TYPES = { grass: 'grass|plante|pflanzen?|planta|erba|草|풀', fire: 'fire|feu|feuer|fuego|fuoco|fogo|炎|불꽃|火', water: 'water|eau|wasser|agua|acqua|水|물',
-  lightning: 'lightning|electrique|elektro|rayo|lampo|eletrica|elettro|raio|雷|번개', psychic: 'psychic|psy|psycho|psiquica|psiquico|psico|超|초',
-  fighting: 'fighting|combat|kampf|lucha|lotta|luta|闘|격투|鬥|斗', darkness: 'darkness|dark|obscurite|finsternis|oscura|oscuridad|oscurita|escuridao|悪|악|惡|恶',
-  metal: 'metal|metall|metallo|鋼|강철|钢', fairy: 'fairy|fee|feen|hada|folletto|fada|フェアリー|페어리|妖精' };
+  lightning: 'lightning|electrique|electrik|elektro|rayo|lampo|eletrica|elettro|raio|雷|번개', psychic: 'psychic|psy|psycho|psiquica|psiquico|psico|psiche|超|초',
+  fighting: 'fighting|combat|kampf|lucha|lotta|luta|combattimento|闘|격투|鬥|斗', darkness: 'darkness|dark|obscurite|finsternis|oscura|oscuridad|oscurita|escuridao|noturna|悪|악|惡|恶',
+  metal: 'metal|metall|metallo|metalica|鋼|강철|钢', fairy: 'fairy|fee|feen|hada|folletto|fada|フェアリー|페어리|妖精' };
 const EN_RX = Object.entries(EN_TYPES).map(([k, w]) => [k, new RegExp(`^(?:(?:basic |basis-?)?(?:${w})[- ]?(?:energy|energie)(?: de base)?|(?:energie|energia) (?:de |di )?(?:tipo )?(?:${w})(?: de base| basica| di base)?|(?:基本)?(?:${w})(?:エネルギー|能量)|(?:기본 ?)?(?:${w}) ?에너지)$`)]);
 function energyType(c) {
-  const n = String(c?.name || '').replace(/\s*[(*].*$/, '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').toLowerCase();
+  const n = String(c?.name || '').replace(/[【】]/g, '').replace(/\s*[(*].*$/, '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').toLowerCase();
   if (!n || n.length > 32) return null;
   for (const [k, rx] of EN_RX) if (rx.test(n)) return k;
   return null;
